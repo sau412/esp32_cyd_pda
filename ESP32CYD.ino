@@ -13,6 +13,7 @@
 - Программирование: Brainfuck, BASIC
 - Игры, эмулятор chip-8
 - Без Bluetooth (не хватает памяти?)
+- BTSerial: no memory
 - Без SSH (не хватает памяти?)
 - Без полноценного UTF-8
 
@@ -282,20 +283,20 @@
   возможность открыть терминал из файлов, обновление библиотеки шифрования для ESP32 4.0.0
 2026-11-26 Раскрасил значки, новый значок радио, переводчик в просмотре, редактировании, копирование пути в файлах,
   вставка в файлах (копирование), метроном темп в static
+2026-11-27 Получить имя последнего элемента из пути, Получить имя родительской папки из пути,
+  меню в метрономе - копировать, вставить, выход; ещё попытка Bluetooth и BLE (неудачно), декодер AudioGeneratorMP3a (Helix)
+2026-11-28 Обратно с Helix - нестабильно работало интернет-радио
+2026-11-29 ArduinoJSON для погоды
+2026-11-30 Погода на ближайшее время
+2026-12-01 Погода на сейчас, по часам, по дням, настройки погоды; шахматы - последний ход; копирование и вставка в PIM приложениях
+  chip8 регулировка скорости
 
 - новый обзор(ы)
 
 Улучшения тут и там:
-- Метроном - меню: копировать, вставить (темп), выход
-- Копирование папки в существующую папку
-- Получить имя последнего элемента из пути
-- Получить имя родительской папки из пути
-
-- Переделать прогноз погоды
-- Добавить прогноз погоды на следующие дни
-- Добавить выбор градусов в прогноз погоды
-
-- Шашки и шахматы - кто ходил последним?
+- Действия по расписанию, как крон (только как сообщать пользователю что CYD занят?)
+- В правое меню - быстрая заметка, быстрый рисунок, калькулятор (как сохранять экран?)
+- Терминал, команда для чтения рсс
 - Basic пример быки и коровы
 - Галерея (как на телефоне, разные папки с предпросмотром)
 - Оповещение о смене версии системы (апгрейд, даунгрейд)
@@ -308,6 +309,7 @@
 - Просмотр fb2
 - Пропикать морзянкой выделение
 - Разделить Exit app в правом меню - выход в лаунчер, exit в левом - назад
+- Автодополнение в терминале по табу для команд
 - Автодополнение в терминале по табу для имён файлов
 - Changelog где-нибудь
 - Quick launch лаунчер
@@ -321,10 +323,6 @@
 - Gemini
 - Простой HTTP браузер
 - Заставка Коралл (диффузионная агрегация)
-- Приложение Графики функций
-- Поиск файлов по имени.
-- Поиск текста внутри файлов.
-- Можно иметь какой-нибудь системный журнал, писать туда что-нибудь
 - Таблица менделеева
 - Заставка Аттрактор Клиффорда
 - Баг - буфер при создании новой таблицы не пустой? Мусор в ячейке, но не сразу. Вылет при сохранении (не воспроизвелось)
@@ -455,12 +453,10 @@
 - beats ввод времени
 - drawTextBar где необходимо
 - Показывать размер файлов в ls (или ещё как)
-- Меню для просмотра: найти, найти далее
 - Меню файлов: смена кодировки, хэш мд5, хэш сша256
 - Меню редактирования: сохранить, найти, найти далее, заменить
-- Меню ханойских башен: следующий уровень, предыдущий уровень (или просто выбор)
 - Меню н назад, арифметики, проичих игр: изменить уровень, рестарт (вообще необязательно)
-- циклическое переключение дашбордов
+- Циклическое переключение дашбордов
 - drawTextFormatted блок выделения или курсор в указанном месте
 - Автоопределение кодировки файла при просмотре
 - QR-код
@@ -480,13 +476,13 @@
 
 */
 
+
 #define ESP32_CYD_PDA
 
 #define IS_WIFI_ENABLED
 
 #define PREFER_SD_IF_AVAILABLE
 
-//#define IS_BLE_ENABLED
 //#define IS_BLUETOOTH_ENABLED
 //#define IS_SSH_ENABLED
 //#define IS_UNZIP_ENABLED
@@ -553,25 +549,16 @@ WiFiClient *global_client = NULL;
 #include <libssh_esp32.h>
 #include <libssh/libssh.h>
 
-#endif
+#endif // IS_SSH_ENABLED
 
-#endif
+#endif // IS_WIFI_ENABLED
 
 #ifdef IS_BLUETOOTH_ENABLED
 
 #include "BluetoothA2DPSource.h"
 #include "AudioOutput.h"
 
-#endif
-
-#ifdef IS_BLE_ENABLED
-
-#include <BLEDevice.h>
-#include <BLEUtils.h>
-#include <BLEScan.h>
-#include <BLEAdvertisedDevice.h>
-
-#endif
+#endif // IS_BLUETOOTH_ENABLED
 
 // Encryption library for password storage
 #include <psa/crypto.h>
@@ -596,6 +583,9 @@ WiFiClient *global_client = NULL;
 // For JPEG
 #include <JPEGDEC.h>
 
+// For JSON
+#include <ArduinoJson.h>
+
 // NVS
 #include <Preferences.h>
 
@@ -605,7 +595,7 @@ WiFiClient *global_client = NULL;
 #ifdef IS_UNZIP_ENABLED
 // Unzip
 #include <unzipLIB.h>
-#endif
+#endif // IS_UNZIP_ENABLED
 
 #define CHECKSUM_CRC 1
 #define CHECKSUM_MD5 2
@@ -1074,6 +1064,9 @@ unsigned long global_exit_flag_touch_length;
 
 double global_lat = 0;
 double global_lon = 0;
+int global_temp_unit = 0;
+int global_wind_unit = 0;
+int global_pressure_unit = 1;
 
 int global_brightness = 255;
 int global_backlight_pin = BACKLIGHT_LED_PIN;
@@ -1157,10 +1150,7 @@ void irc(char mode, char *io_buff);
 void chat(char mode, char *io_buff);
 void weather(char mode, char *io_buff);
 void http_file_access(char mode, char *io_buff);
-#endif
-#ifdef IS_BLE_ENABLED
-void ble(char mode, char *io_buff);
-#endif
+#endif // IS_WIFI_ENABLED
 void screen_test(char mode, char *io_buff);
 void screensaver(char mode, char *io_buff);
 void touch_calibration(char mode, char *io_buff);
@@ -1275,10 +1265,7 @@ function_application_pointer all_apps[] = {
   translate,
   wikipedia,
   chat_ai,
-#endif
-#ifdef IS_BLE_ENABLED
-  ble,
-#endif
+#endif // IS_WIFI_ENABLED
   counter,
   random_numbers,
   timer,
@@ -1924,7 +1911,7 @@ void system_info(char mode, char *io_buff) {
 
     i = 0;
     tft.setTextColor(color_scheme_fg, color_scheme_bg);
-    sprintf(buff, "ESP32 CYD PDA v1.8 by sau412");
+    sprintf(buff, "ESP32 CYD PDA v1.9 by sau412");
     tft.drawString(buff, 2, 16 + i * 16, FONT_DEFAULT);
     i++;
 
@@ -2979,15 +2966,34 @@ void files(char mode, char *io_buff) {
         strcpy(user_input, "");
         if(drawPrompt("Enter destination path", user_input) == 0) {
           if(strlen(user_input) != 0) {
+            char buff3[160];
             cp1251_to_utf8(user_input, buff);
             strcpy(user_input, buff);
             terminal_get_file_path_with_current_path((char *)file.name(), buff);
             if(Storage->exists(buff)) {
               terminal_get_file_path_with_current_path(user_input, filename_to);
-              drawProcessWindow("Copying...");
-              cp_recursive_between_storages(Storage, buff, Storage, filename_to);
+              strcpy(buff3, filename_to);
+              path_get_parent_folder(buff3);
+              if(Storage->exists(filename_to) || Storage->exists(buff3)) {
+                // Если и то, и другое существующие папки, то нужно копировать не содержимое, а первую во вторую
+                if(is_directory(buff) && is_directory(filename_to)) {
+                  path_get_latest_element_name(buff, buff3);
+                  if(strlen(buff3) > 0) {
+                    strcat_char(filename_to, '/');
+                    strcat(filename_to, buff3);
+                  }
+                }
+                drawProcessWindow("Copying...");
+                cp_recursive_between_storages(Storage, buff, Storage, filename_to);
+                rescan_files = 1;
+              }
+              else {
+                drawError("Destination folder not exists");
+              }
             }
-            rescan_files = 1;
+            else {
+              drawError("Source not exists");
+            }
           }
         }
       }
@@ -3000,19 +3006,32 @@ void files(char mode, char *io_buff) {
         strcpy(user_input, "");
         if(drawPrompt("Enter destination path", user_input) == 0) {
           if(strlen(user_input) != 0) {
+            char buff3[160];
             cp1251_to_utf8(user_input, buff);
             strcpy(user_input, buff);
             terminal_get_file_path_with_current_path((char *)file.name(), buff);
             if(Storage->exists(buff)) {
               terminal_get_file_path_with_current_path(user_input, filename_to);
-              drawProcessWindow("Moving...");
-              cp_recursive_between_storages(Storage, buff, Storage, filename_to);
-              if(Storage->exists(filename_to)) {
-                drawProcessWindow("Deleting...");
-                delete_recursive(Storage, buff);
+              strcpy(buff3, filename_to);
+              path_get_parent_folder(buff3);
+              if(Storage->exists(filename_to) || Storage->exists(buff3)) {
+                // Если и то, и другое существующие папки, то нужно копировать не содержимое, а первую во вторую
+                if(is_directory(buff) && is_directory(filename_to)) {
+                  path_get_latest_element_name(buff, buff3);
+                  if(strlen(buff3) > 0) {
+                    strcat_char(filename_to, '/');
+                    strcat(filename_to, buff3);
+                  }
+                }
+                drawProcessWindow("Moving...");
+                cp_recursive_between_storages(Storage, buff, Storage, filename_to);
+                if(Storage->exists(filename_to)) {
+                  drawProcessWindow("Deleting...");
+                  delete_recursive(Storage, buff);
+                }
+                rescan_files = 1;
               }
             }
-            rescan_files = 1;
           }
         }
       }
@@ -3619,7 +3638,7 @@ void terminal_execute_single(char *str) {
     terminal_println(buff);
   }
   else if(strcmp(cmdline_params[0], "uname") == 0) {
-    sprintf(buff, "ESP32 CYD PDA v1.8 by sau412");
+    sprintf(buff, "ESP32 CYD PDA v1.9 by sau412");
     terminal_println(buff);
     sprintf(buff, "Build time: %s %s", __DATE__, __TIME__);
     terminal_println(buff);
@@ -4703,6 +4722,14 @@ void terminal_execute_single(char *str) {
         cp1251_to_utf8(cmdline_params[2], buff2);
         strcpy(buff3, buff2);
         terminal_get_file_path_with_current_path(buff3, buff2);
+        // Если и то, и другое существующие папки, то нужно копировать не содержимое, а первую во вторую
+        if(is_directory(buff) && is_directory(buff2)) {
+          path_get_latest_element_name(buff, buff3);
+          if(strlen(buff3) > 0) {
+            strcat_char(buff2, '/');
+            strcat(buff2, buff3);
+          }
+        }
         cp_recursive_between_storages(Storage, buff, Storage, buff2);
       }
       else {
@@ -4723,6 +4750,14 @@ void terminal_execute_single(char *str) {
         cp1251_to_utf8(cmdline_params[2], buff2);
         strcpy(buff3, buff2);
         terminal_get_file_path_with_current_path(buff3, buff2);
+        // Если и то, и другое существующие папки, то нужно копировать не содержимое, а первую во вторую
+        if(is_directory(buff) && is_directory(buff2)) {
+          path_get_latest_element_name(buff, buff3);
+          if(strlen(buff3) > 0) {
+            strcat_char(buff2, '/');
+            strcat(buff2, buff3);
+          }
+        }
         cp_recursive_between_storages(Storage, buff, Storage, buff2);
         delete_recursive(Storage, buff);
       }
@@ -5291,7 +5326,7 @@ void terminal_execute_single(char *str) {
       file_unzip(cmdline_params[1], buff);
     }
   }
-#endif
+#endif // IS_UNZIP_ENABLED
   else if(strcmp(cmdline_params[0], "sizeof") == 0) {
     sprintf(buff, "sizeof(char) = %d", sizeof(char));
     terminal_println(buff);
@@ -5625,6 +5660,10 @@ void terminal_execute_single(char *str) {
   }
 #endif // IS_SSH_ENABLED
 #endif // IS_WIFI_ENABLED
+#ifdef IS_BLUETOOTH_ENABLED
+  else if(strcmp(cmdline_params[0], "btkeyboard") == 0) {
+  }
+#endif
   // Обычные приложения
   else if(strcmp(cmdline_params[0], "app") == 0) {
     if(strcmp(cmdline_params[1], "calculator") == 0) {
@@ -6021,8 +6060,13 @@ int terminal_ls(int arg_count, char *cmdline_params[]) {
         i1 = 0;
       }
       terminal_print(buff);
-      i1 += strlen(buff) + 2;
-      terminal_print("  ");
+      if(i1 + strlen(buff) + 2 >= 40) {
+        terminal_println("");
+      }
+      else {
+        i1 += strlen(buff) + 2;
+        terminal_print("  ");
+      }
     }
     if(i1 > 0) {
       terminal_println("");
@@ -9839,12 +9883,18 @@ int terminal_my_ext_ip() {
 }
 
 int terminal_weather(int arg_count, char *cmdline_params[]) {
-  char temp[20];
-  char wind[20];
-  char weather_text[80];
+  char weather[80];
   char buff[80];
+  char *hourly;
+  char *daily;
+  float temp, wind, pressure;
   double lat, lon;
   int result = 0;
+
+  hourly = (char*)malloc(1000 * sizeof(char));
+  daily = (char*)malloc(1000 * sizeof(char));
+  strcpy(hourly, "");
+  strcpy(daily, "");
 
   lat = global_lat;
   lon = global_lon;
@@ -9859,16 +9909,27 @@ int terminal_weather(int arg_count, char *cmdline_params[]) {
   terminal_println(buff);
   terminal_show_screen();
 
-  result = weather_get(lat, lon, temp, wind, weather_text);
+  result = weather_get(lat, lon, &temp, &wind, &pressure, weather, hourly, daily);
   if(result) {
-    sprintf(buff, "Temp: %s C, wind %s m/s", temp, wind);
-    terminal_println(buff);
-    terminal_println(weather_text);
+    sprintf(buff, "%d %s %d %s %d %s",
+      (int)temp, temp_get_unit(),
+      (int)wind, wind_get_unit(),
+      (int)pressure, pressure_get_unit()
+    );
+    terminal_print(buff);
+    terminal_print(" ");
+    terminal_println(weather);
+    terminal_println("== Hourly ==");
+    terminal_print(hourly);
+    terminal_println("== Daily ==");
+    terminal_print(daily);
   }
   else {
     terminal_println("Unable to get weather");
   }
 
+  free(hourly);
+  free(daily);
   return 0;
 }
 
@@ -12558,7 +12619,7 @@ Serial.println(__LINE__);
   long t0 = millis();
   while (!a2dp.is_connected() && millis() - t0 < 15000) {
     Serial.println("Connecting BT...");
-    delay(500);
+    delay(1900);
   }
 return;
   while(mp3->isRunning()) {
@@ -12958,6 +13019,7 @@ void chip8_run(char *filename) {
   int height;
   int width;
   int bytes_per_row;
+  int delay_mcs = 100;
 
   char memory_bit;
   char sprite_bit;
@@ -12987,6 +13049,13 @@ void chip8_run(char *filename) {
       0xE0, 0x90, 0x90, 0x90, 0xE0, //D
       0xF0, 0x80, 0xF0, 0x80, 0xF0, //E
       0xF0, 0x80, 0xF0, 0x80, 0x80  //F
+  };
+  char menu_selected;
+  char *menu_items[] = {
+    "Faster",
+    "Slower",
+    "Exit",
+    NULL
   };
 
   clearScreen();
@@ -13042,7 +13111,7 @@ void chip8_run(char *filename) {
 
   // Рабочий цикл
   while(1) {
-    delayMicroseconds(100);
+    delayMicroseconds(delay_mcs);
     // pc loop
     if(pc >= 4096) pc = 0;
     // stack pointer loop
@@ -13095,6 +13164,22 @@ void chip8_run(char *filename) {
     if(millis() - touch_millis > 20) {
       touch_millis = millis();
       touchCheckNowait();
+
+      if(touchIsMenuTap()) {
+        menu_selected = show_menu(0, 16, tft.width() / 2, 2 + 24 * get_list_length(menu_items), menu_items);
+        if(menu_selected != -1) {
+          if(menu_selected == 0) {
+            delay_mcs /= 1.5;
+          }
+          if(menu_selected == 1) {
+            delay_mcs *= 1.5;
+          }
+          if(menu_selected == 2) {
+            global_exit_flag = 1;
+          }
+        }
+      }
+
       if(global_exit_flag) {
         drawAppTitle("Exit");
         noTone(global_beeper_pin);
@@ -23070,17 +23155,17 @@ void weather(char mode, char *io_buff) {
   int wind_speed;
   char buff[80];
   char *tmp;
-  char temp[80];
-  char wind[80];
-  char weather_text[80];
-  char weather_code[80];
+  char weather[80];
+  char *hourly = NULL;
+  char *daily = NULL;
+  char type = 0;
+  float temp, wind, pressure;
   double sunrise, sunset, solar_noon;
-  int weather_code_number;
-  char update_flag;
+  char update_flag = 0;
+  char redraw_flag = 0;
   char *buttons[] = {
     "Update now",
-    "Set Latitude",
-    "Set Longitude",
+    "Settings",
     NULL
   };
   char app_icon[] = {
@@ -23119,6 +23204,11 @@ void weather(char mode, char *io_buff) {
   clearScreen();
   drawAppTitle("Weather");
 
+  hourly = (char *)malloc(2048 * sizeof(char));
+  daily = (char *)malloc(2048 * sizeof(char));
+  strcpy(daily, "");
+  strcpy(hourly, "");
+
   wifi_status = WiFi.status();
   if(wifi_status != WL_CONNECTED) {
     drawError("Wi-Fi connection required");
@@ -23131,59 +23221,50 @@ void weather(char mode, char *io_buff) {
     if(update_flag) {
       prev_update_data_millis = millis();
 
-      result = weather_get(global_lat, global_lon, temp, wind, weather_text);
+      result = weather_get(global_lat, global_lon, &temp, &wind, &pressure, weather, hourly, daily);
 
       if(result) {
-        wind_speed = strtol(wind, NULL, 10);
-        sprintf(wind, "%d m/s", wind_speed);
-
-        tft.fillRect(0, 16, tft.width(), tft.height() - 16, color_scheme_bg);
-        tft.setTextColor(color_scheme_fg, color_scheme_bg);
-        tft.drawCentreString(temp, tft.width() / 2, 35, FONT_BIGGER);
-        tft.drawString("o", tft.width() / 2 + tft.textWidth(temp, FONT_BIGGER) / 2 + 2, 30, FONT_BIG);
-
-        tft.drawCentreString(wind, tft.width() / 2, 80, FONT_BIG);
-        tft.drawCentreString(weather_text, tft.width() / 2, 110, FONT_DEFAULT);
-
-        // Лунный день
-        tft.setTextColor(color_scheme_fg, color_scheme_bg);
-        sprintf(buff, "Moon day: %d", global_moon_day);
-        tft.drawCentreString(buff, tft.width() / 2, 130 + 16 * 0, FONT_DEFAULT);
-
-        // Восход и закат
-        get_sunrise_sunset(global_month, global_day, global_lat, global_lon, &sunrise, &solar_noon, &sunset);
-        sunrise += global_timezone / 60;
-        solar_noon += global_timezone / 60;
-        sunset += global_timezone / 60;
-
-        sprintf(buff, "Sunrise: %d:%02d", ((int)sunrise) / 60, ((int)sunrise) % 60);
-        tft.drawCentreString(buff, tft.width() / 2, 130 + 16 * 1, FONT_DEFAULT);
-        sprintf(buff, "Solar noon: %d:%02d", ((int)solar_noon) / 60, ((int)solar_noon) % 60);
-        tft.drawCentreString(buff, tft.width() / 2, 130 + 16 * 2, FONT_DEFAULT);
-        sprintf(buff, "Sunset: %d:%02d", ((int)sunset) / 60, ((int)sunset) % 60);
-        tft.drawCentreString(buff, tft.width() / 2, 130 + 16 * 3, FONT_DEFAULT);
+        redraw_flag = 1;
       }
       update_flag = 0;
     }
 
-    drawButtonMatrix(0, tft.height() - 96, tft.width() / 2, 96, buttons, 1, 3);
-    tft.setTextColor(color_scheme_fg, color_scheme_bg);
-    sprintf(buff, "%f", global_lat);
-    tft.drawCentreString(buff, 3 * tft.width() / 4, tft.height() - 64 + 8, FONT_DEFAULT);
-    sprintf(buff, "%f", global_lon);
-    tft.drawCentreString(buff, 3 * tft.width() / 4, tft.height() - 32 + 8, FONT_DEFAULT);
-
+    if(redraw_flag) {
+        tft.fillRect(0, 16, tft.width(), tft.height() - 16 - 2 * 32, color_scheme_bg);
+        tft.setTextColor(color_scheme_fg, color_scheme_bg);
+        sprintf(buff, "%d %s", (int)temp, temp_get_unit());
+        drawTextBar(buff, 0, 25, tft.width(), 30, color_scheme_fg, color_scheme_bg, FONT_BIG);
+        drawTextBar(weather, 0, 55, tft.width(), 30, color_scheme_fg, color_scheme_bg, FONT_BIG);
+        tft.setTextColor(color_scheme_fg, color_scheme_bg);
+        tft.fillRect(0, 85, tft.width(), 16 * 7, color_scheme_bg);
+        switch(type) {
+          default:
+            sprintf(buff, "%d %s", (int)wind, wind_get_unit());
+            drawTextBar(buff, 0, 85, tft.width(), 30, color_scheme_fg, color_scheme_bg, FONT_BIG);
+            sprintf(buff, "%d %s", (int)pressure, pressure_get_unit());
+            drawTextBar(buff, 0, 115, tft.width(), 30, color_scheme_fg, color_scheme_bg, FONT_BIG);
+            break;
+          case 1:
+            draw_text_formatted(hourly, 1, 85, tft.width() - 2, 7, FONT_DEFAULT, 1);
+            break;
+          case 2:
+            draw_text_formatted(daily, 1, 85, tft.width() - 2, 7, FONT_DEFAULT, 1);
+            break;
+        }
+        redraw_flag = 0;
+      }
+    
+    drawButtonMatrix(0, tft.height() - 32, tft.width(), 32, buttons, 2, 1);
 
     while(!touchCheckNowait()) {
       if(millis() - info_update_data_millis >= 1000) {
         info_update_data_millis = millis();
-        tft.setTextColor(color_scheme_inactive_fg, color_scheme_bg);
         sprintf(buff, "  Next update in %d min %d sec  ",
           (prev_update_data_millis + WEATHER_AUTO_UPDATE_INTERVAL - millis()) / 60000,
           ((prev_update_data_millis + WEATHER_AUTO_UPDATE_INTERVAL - millis()) / 1000) % 60
         );
 
-        tft.drawCentreString(buff, tft.width() / 2, tft.height() - 120, FONT_DEFAULT);
+        drawTextBar(buff, 0, tft.height() - 64, tft.width(), 32, color_scheme_inactive_fg, color_scheme_bg, FONT_DEFAULT);
       }
       if(millis() - prev_update_data_millis > WEATHER_AUTO_UPDATE_INTERVAL) {
         update_flag = 1;
@@ -23196,31 +23277,35 @@ void weather(char mode, char *io_buff) {
     }
     
     touchWaitPress();
-
-    button_pressed = touchCheckMatrix(0, tft.height() - 96, tft.width() / 2, 96, buttons, 1, 3);
+    if(global_touch_y >= 85 && global_touch_y < 85 + 16 * 7) {
+      type = (type + 1) % 3;
+      tft.setTextColor(color_scheme_fg, color_scheme_bg);
+      tft.fillRect(0, 85, tft.width(), 16 * 7, color_scheme_bg);
+      switch(type) {
+        default:
+            sprintf(buff, "%d %s", (int)wind, wind_get_unit());
+            drawTextBar(buff, 0, 85, tft.width(), 30, color_scheme_fg, color_scheme_bg, FONT_BIG);
+            sprintf(buff, "%d %s", (int)pressure, pressure_get_unit());
+            drawTextBar(buff, 0, 115, tft.width(), 30, color_scheme_fg, color_scheme_bg, FONT_BIG);
+          break;
+        case 1:
+          draw_text_formatted(hourly, 1, 85, tft.width() - 2, 7, FONT_DEFAULT, 1);
+          break;
+        case 2:
+          draw_text_formatted(daily, 1, 85, tft.width() - 2, 7, FONT_DEFAULT, 1);
+          break;
+      }
+    }
+    button_pressed = touchCheckMatrix(0, tft.height() - 32, tft.width(), 32, buttons, 2, 1);
     if(button_pressed != -1) {
       if(button_pressed == 0) {
         update_flag = 1;
       }
       else if(button_pressed == 1) {
-        sprintf(buff, "%f", global_lat);
-        drawPrompt("Enter latitude", buff);
-        if(strlen(buff) > 0) {
-          global_lat = strtod(buff, NULL);
-          sprintf(buff, "%f %f", global_lat, global_lon);
-          write_file_from_buff("/Settings/Coordinates", buff);
-        }
-        tft.fillRect(0, 16, tft.width(), tft.height() - 16, color_scheme_bg);
-      }
-      else if(button_pressed == 2) {
-        sprintf(buff, "%f", global_lon);
-        drawPrompt("Enter longitude", buff);
-        if(strlen(buff) > 0) {
-          global_lon = strtod(buff, NULL);
-          sprintf(buff, "%f %f", global_lat, global_lon);
-          write_file_from_buff("/Settings/Coordinates", buff);
-        }
-        tft.fillRect(0, 16, tft.width(), tft.height() - 16, color_scheme_bg);
+        weather_settings();
+        clearScreen();
+        drawAppTitle("Weather");
+        update_flag = 1;
       }
     }
 
@@ -23229,97 +23314,183 @@ void weather(char mode, char *io_buff) {
       drawAppTitle("Exit");
       touchWaitRelease();
       touchExitActionReset();
+      free(hourly);
+      free(daily);
       return;
     }
     touchWaitRelease();
   }
 }
 
-int weather_get(double lat, double lon, char *temp, char *wind, char *weather_text) {
+void weather_settings() {
+  char buff[80];
+  int button_pressed;
+  char changes = 0;
+  char *buttons[] = {
+    "Latitude",
+    "Longitude", 
+    "Temp unit",
+    "Wind unit",
+    "Pressure unit",
+    NULL
+  };
+  int offset = 0;
+  clearScreen();
+  drawAppTitle("Weather settings");
+
+  while(1) {
+    drawButtonMatrix(0, 20, tft.width() / 2, 32 * 5, buttons, 1, 5);
+
+    offset = 0;
+    sprintf(buff, "%f", global_lat);
+    drawTextBarDefault(buff, tft.width() / 2, 20 + offset * 32, tft.width() / 2, 32);
+    offset++;
+
+    sprintf(buff, "%f", global_lon);
+    drawTextBarDefault(buff, tft.width() / 2, 20 + offset * 32, tft.width() / 2, 32);
+    offset++;
+
+    drawTextBarDefault(temp_get_unit(), tft.width() / 2, 20 + offset * 32, tft.width() / 2, 32);
+    offset++;
+    
+    drawTextBarDefault(wind_get_unit(), tft.width() / 2, 20 + offset * 32, tft.width() / 2, 32);
+    offset++;
+    
+    drawTextBarDefault(pressure_get_unit(), tft.width() / 2, 20 + offset * 32, tft.width() / 2, 32);
+    offset++;
+    
+    touchWaitPress();
+    button_pressed = touchCheckMatrix(0, 20, tft.width() / 2, 32 * 5, buttons, 1, 5);
+    if(button_pressed != -1) {
+      if(button_pressed == 0) {
+        sprintf(buff, "%f", global_lat);
+        drawPrompt("Enter latitude", buff);
+        if(strlen(buff) > 0) {
+          global_lat = strtod(buff, NULL);
+          changes = 1;
+        }
+        tft.fillRect(0, 16, tft.width(), tft.height() - 16, color_scheme_bg);
+      }
+      else if(button_pressed == 1) {
+        sprintf(buff, "%f", global_lon);
+        drawPrompt("Enter longitude", buff);
+        if(strlen(buff) > 0) {
+          global_lon = strtod(buff, NULL);
+          changes = 1;
+        }
+        tft.fillRect(0, 16, tft.width(), tft.height() - 16, color_scheme_bg);
+      }
+      else if(button_pressed == 2) {
+        global_temp_unit = (global_temp_unit + 1) % 2;
+        changes = 1;
+      }
+      else if(button_pressed == 3) {
+        global_wind_unit = (global_wind_unit + 1) % 2;
+        changes = 1;
+      }
+      else if(button_pressed == 4) {
+        global_pressure_unit = (global_pressure_unit + 1) % 2;
+        changes = 1;
+      }
+    }
+
+    touchWaitReleaseOrExit();
+    if(global_exit_flag) {
+      drawAppTitle("Exit");
+      touchWaitRelease();
+      if(changes) {
+        if(drawConfirm("Save changes?") == 0) {
+          sprintf(buff, "%f %f", global_lat, global_lon);
+          write_file_from_buff("/Settings/Coordinates", buff);
+          sprintf(buff, "temp_unit=%d\nwind_unit=%d\npressure_unit=%d", global_temp_unit, global_wind_unit, global_pressure_unit);
+          write_file_from_buff("/Settings/Weather", buff);
+        }
+      }
+      touchExitActionReset();
+      return;
+    }
+    touchWaitRelease();
+  }
+}
+
+int weather_get(double lat, double lon, float *temp, float *wind, float *pressure, char *weather, char *hourly, char *daily) {
   int i, j;
   int weather_code_number = 0;
-  char url[160];
-  char weather_code[20];
+  char *url;
+  char buff[80];
+  char weather_text[80];
+  int weather_code;
   char *weather_json = NULL;
   char *tmp = NULL;
   int httpResponseCode;
   int result = 0;
+  int lines_count = 0;
+  int year, month, day;
+  int hour, minute, second;
+  int day_of_week;
+  long unix_timestamp = global_unixtime_retrieved + (millis() - global_unixtime_retrieved_millis) / 1000;
 
-  weather_json = (char *)malloc(1000 * sizeof(char));
+  weather_json = (char *)malloc(10001 * sizeof(char));
   if(!weather_json) return result;
+  url = (char *)malloc(500 * sizeof(char));
+  if(!url) {
+    free(weather_json);
+    return result;
+  }
 
-  sprintf(url, "https://api.open-meteo.com/v1/forecast?latitude=%f&longitude=%f&current_weather=true&windspeed_unit=ms", lat, lon);
-  httpResponseCode = get_file_https(url, weather_json, 1000);
-  Serial.printf("httpResponseCode %d\n", httpResponseCode);
+  sprintf(url, "https://api.open-meteo.com/v1/forecast?latitude=%f&longitude=%f"
+    "&daily=weather_code,wind_speed_10m_max,temperature_2m_max,temperature_2m_min&hourly=temperature_2m,weather_code,wind_speed_10m,surface_pressure"
+    "&current=temperature_2m,wind_speed_10m,weather_code,surface_pressure&timeformat=unixtime&timezone=GMT", lat, lon);
+
+  httpResponseCode = get_file_https(url, weather_json, 10000);
   if(httpResponseCode == 200) {
-    strcpy(temp, "");
-    strcpy(wind, "");
-    strcpy(weather_code, "");
-    // Пропускаем начало
-    tmp = strchr(weather_json, '}');
-    // Теперь ищем значения
-    for(i = 0; i < strlen(tmp); i++) {
-      if(strlen(tmp + i) > 14 && memcmp(tmp + i, "\"temperature\":", 14) == 0) {
-        memcpy(temp, tmp + i + 14, 10);
-        for(j = 0; j < strlen(temp); j++) {
-          if(temp[j] == ',') {
-            temp[j] = 0;
-            break;
-          }
+    JsonDocument doc;
+    DeserializationError error = deserializeJson(doc, weather_json);
+    if(!error) {
+      *temp = temp_convert_to_unit(doc["current"]["temperature_2m"].as<float>());
+      *wind = wind_convert_to_unit(doc["current"]["wind_speed_10m"].as<float>());
+      *pressure = pressure_convert_to_unit(doc["current"]["surface_pressure"].as<float>());
+      weather_code = doc["current"]["weather_code"].as<int>();
+      get_weather_text_by_code(weather_code, weather);
+      if(daily) {
+        strcpy(daily, "");
+        lines_count = 0;
+        for(i = 0; i < 7; i++) {
+          get_datetime_from_unixtime(doc["daily"]["time"][i].as<long>(), global_timezone, &year, &month, &day, &day_of_week, &hour, &minute, &second);
+          weather_code = doc["daily"]["weather_code"][i].as<int>();
+          get_weather_text_by_code(weather_code, weather_text);
+          sprintf(buff, "%dth %d %s %s\r\n",
+            day,
+            (int)temp_convert_to_unit(doc["daily"]["temperature_2m_max"][i].as<float>()),
+            temp_get_unit(),
+            weather_text
+            );
+          strcat(daily, buff);
         }
       }
-      if(strlen(tmp + i) > 12 && memcmp(tmp + i, "\"windspeed\":", 12) == 0) {
-        memcpy(wind, tmp + i + 12, 10);
-        for(j = 0; j < strlen(wind); j++) {
-          if(wind[j] == ',') {
-            wind[j] = 0;
-            break;
-          }
-        }
-      }
-      if(strlen(tmp + i) > 14 && memcmp(tmp + i, "\"weathercode\":", 14) == 0) {
-        memcpy(weather_code, tmp + i + 14, 10);
-        for(j = 0; j < strlen(weather_code); j++) {
-          if(weather_code[j] == '}') {
-            weather_code[j] = 0;
-            break;
-          }
+      if(hourly) {
+        strcpy(hourly, "");
+        lines_count = 0;
+        for(i = 0; i < 168; i++) {
+          if(doc["hourly"]["time"][i].as<long>() < unix_timestamp) continue;
+          get_datetime_from_unixtime(doc["hourly"]["time"][i].as<long>(), global_timezone, &year, &month, &day, &day_of_week, &hour, &minute, &second);
+          weather_code = doc["hourly"]["weather_code"][i].as<int>();
+          get_weather_text_by_code(weather_code, weather_text);
+          sprintf(buff, "%d:%02d %d %s %s\r\n",
+            hour, minute,
+            (int)temp_convert_to_unit(doc["hourly"]["temperature_2m"][i].as<float>()),
+            temp_get_unit(),
+            weather_text
+            );
+          strcat(hourly, buff);
+          lines_count++;
+          if(lines_count == 7) break;
         }
       }
     }
-
-    weather_code_number = -1;
-    weather_code_number = strtol(weather_code, NULL, 10);
-    switch(weather_code_number) {
-      default: strcpy(weather_text, "Unknown weather code"); break;
-      case 0: strcpy(weather_text, "Clear sky"); break;
-      case 1: strcpy(weather_text, "Mainly clear"); break;
-      case 2: strcpy(weather_text, "Partly cloudly"); break;
-      case 3: strcpy(weather_text, "Overcast"); break;
-      case 45: strcpy(weather_text, "Fog"); break;
-      case 48: strcpy(weather_text, "Depositing rime fog"); break;
-      case 51: strcpy(weather_text, "Light drizzle"); break;
-      case 53: strcpy(weather_text, "Moderate drizzle"); break;
-      case 55: strcpy(weather_text, "Dense drizzle"); break;
-      case 56: strcpy(weather_text, "Light freezing drizzle"); break;
-      case 57: strcpy(weather_text, "Dense freezing drizzle"); break;
-      case 61: strcpy(weather_text, "Slight rain"); break;
-      case 63: strcpy(weather_text, "Moderate rain"); break;
-      case 65: strcpy(weather_text, "Dense rain"); break;
-      case 66: strcpy(weather_text, "Light freezing rain"); break;
-      case 67: strcpy(weather_text, "Dense freezing rain"); break;
-      case 71: strcpy(weather_text, "Slight snow"); break;
-      case 73: strcpy(weather_text, "Moderate snow"); break;
-      case 75: strcpy(weather_text, "Dense snow"); break;
-      case 77: strcpy(weather_text, "Snow grains"); break;
-      case 80: strcpy(weather_text, "Slight rain showers"); break;
-      case 81: strcpy(weather_text, "Moderate rain showers"); break;
-      case 82: strcpy(weather_text, "Violent rain showers"); break;
-      case 85: strcpy(weather_text, "Slight snow showers"); break;
-      case 86: strcpy(weather_text, "Heavy snow showers"); break;
-      case 95: strcpy(weather_text, "Thunderstorm"); break;
-      case 96: strcpy(weather_text, "Thunderstorm with light hail"); break;
-      case 99: strcpy(weather_text, "Thunderstorm with heavy hail"); break;
+    else {
+      Serial.print(F("deserializeJson() failed: "));
+      Serial.println(error.f_str());
     }
     result = 1;
   }
@@ -23327,8 +23498,120 @@ int weather_get(double lat, double lon, char *temp, char *wind, char *weather_te
     result = 0;
   }
 
+  free(url);
   free(weather_json);
   return result;
+}
+
+char * temp_get_unit() {
+  switch(global_temp_unit) {
+    case 1: return "F";
+  }
+  return "C";
+}
+
+float temp_convert_to_unit(float temp) {
+  switch(global_temp_unit) {
+    case 1: return temp * 9.0 / 5 + 32;
+  }
+  return temp;
+}
+
+char * wind_get_unit() {
+  switch(global_wind_unit) {
+    case 1: return "km/h";
+  }
+  return "m/s";
+}
+
+float wind_convert_to_unit(float wind) {
+    switch(global_wind_unit) {
+    case 1: return wind * 3.6;
+  }
+  return wind;
+}
+
+char * pressure_get_unit() {
+  switch(global_pressure_unit) {
+    case 1: return "mmHg";
+  }
+  return "hPa";
+}
+
+float pressure_convert_to_unit(float pressure) {
+    switch(global_pressure_unit) {
+    case 1: return pressure * 0.75006;
+  }
+  return pressure;
+}
+
+
+void get_weather_text_by_code(int weather_code_number, char *weather_text) {
+  switch(weather_code_number) {
+    default: strcpy(weather_text, "Unknown weather code"); break;
+    case 0: strcpy(weather_text, "Clear sky"); break;
+    case 1: strcpy(weather_text, "Mainly clear"); break;
+    case 2: strcpy(weather_text, "Partly cloudly"); break;
+    case 3: strcpy(weather_text, "Overcast"); break;
+    case 45: strcpy(weather_text, "Fog"); break;
+    case 48: strcpy(weather_text, "Depositing rime fog"); break;
+    case 51: strcpy(weather_text, "Light drizzle"); break;
+    case 53: strcpy(weather_text, "Moderate drizzle"); break;
+    case 55: strcpy(weather_text, "Dense drizzle"); break;
+    case 56: strcpy(weather_text, "Light freezing drizzle"); break;
+    case 57: strcpy(weather_text, "Dense freezing drizzle"); break;
+    case 61: strcpy(weather_text, "Slight rain"); break;
+    case 63: strcpy(weather_text, "Moderate rain"); break;
+    case 65: strcpy(weather_text, "Dense rain"); break;
+    case 66: strcpy(weather_text, "Light freezing rain"); break;
+    case 67: strcpy(weather_text, "Dense freezing rain"); break;
+    case 71: strcpy(weather_text, "Slight snow"); break;
+    case 73: strcpy(weather_text, "Moderate snow"); break;
+    case 75: strcpy(weather_text, "Dense snow"); break;
+    case 77: strcpy(weather_text, "Snow grains"); break;
+    case 80: strcpy(weather_text, "Slight rain showers"); break;
+    case 81: strcpy(weather_text, "Moderate rain showers"); break;
+    case 82: strcpy(weather_text, "Violent rain showers"); break;
+    case 85: strcpy(weather_text, "Slight snow showers"); break;
+    case 86: strcpy(weather_text, "Heavy snow showers"); break;
+    case 95: strcpy(weather_text, "Thunderstorm"); break;
+    case 96: strcpy(weather_text, "Thunderstorm with light hail"); break;
+    case 99: strcpy(weather_text, "Thunderstorm with heavy hail"); break;
+  }
+}
+
+void get_weather_text_short_by_code(int weather_code_number, char *weather_text) {
+  switch(weather_code_number) {
+    default: strcpy(weather_text, "Unknown"); break;
+    case 0: strcpy(weather_text, "Clear"); break;
+    case 1: strcpy(weather_text, "Sunny"); break;
+    case 2: strcpy(weather_text, "Cloudy"); break;
+    case 3: strcpy(weather_text, "Overcast"); break;
+    case 45: strcpy(weather_text, "Fog"); break;
+    case 48: strcpy(weather_text, "Fog"); break;
+    case 51: strcpy(weather_text, "Drizzle"); break;
+    case 53: strcpy(weather_text, "Drizzle"); break;
+    case 55: strcpy(weather_text, "Drizzle"); break;
+    case 56: strcpy(weather_text, "Freezing"); break;
+    case 57: strcpy(weather_text, "Freezing"); break;
+    case 61: strcpy(weather_text, "Rain"); break;
+    case 63: strcpy(weather_text, "Rain"); break;
+    case 65: strcpy(weather_text, "Rain"); break;
+    case 66: strcpy(weather_text, "Icy"); break;
+    case 67: strcpy(weather_text, "Icy"); break;
+    case 71: strcpy(weather_text, "Snow"); break;
+    case 73: strcpy(weather_text, "Snow"); break;
+    case 75: strcpy(weather_text, "Snow"); break;
+    case 77: strcpy(weather_text, "Graupel"); break;
+    case 80: strcpy(weather_text, "Showers"); break;
+    case 81: strcpy(weather_text, "Showers"); break;
+    case 82: strcpy(weather_text, "Showers"); break;
+    case 85: strcpy(weather_text, "Snowfall"); break;
+    case 86: strcpy(weather_text, "Snowfall"); break;
+    case 95: strcpy(weather_text, "Storm"); break;
+    case 96: strcpy(weather_text, "Storm"); break;
+    case 99: strcpy(weather_text, "Storm"); break;
+  }
 }
 
 // ====================================================
@@ -23850,7 +24133,7 @@ void http_status_page() {
   sprintf(contents,
     "<!DOCTYPE html><html><head><title>CYD</title><meta charset=\"utf-8\" /></head><body>"
     "<a href='/'>Back</a> or <a href='/backup'>Download FFat backup</a><br>"
-    "ESP32 CYD PDA v1.8 by sau412<br>"
+    "ESP32 CYD PDA v1.9 by sau412<br>"
     "Build time: %s %s<br>"
     "SDK: %s<br>"
     "Chip model: %s<br>"
@@ -24171,7 +24454,7 @@ int get_file_http(char *url, char *buff, long max_length) {
 int get_file_https(char *url, char *buff, long max_length) {
   char chunked = 0;
   char chunk_header = 0;
-  long chunk_size;
+  long chunk_size = 0;
   long millis_last_byte;
   char chunk_header_bytes[10];
   char chunk_size_zero = 0;
@@ -24182,9 +24465,10 @@ int get_file_https(char *url, char *buff, long max_length) {
   char byte;
   int offset;
   int i;
+  chunk_header_bytes[0] = 0;
   offset = 0;
   buff[offset] = 0;
-  Serial.printf("get_file_https %s max_length %d\n", url, max_length);
+  Serial.printf("get_file_https %s max_length %ld\n", url, max_length);
   client = global_ssl_client;
   if(client) {
     client->setInsecure();
@@ -24201,7 +24485,8 @@ int get_file_https(char *url, char *buff, long max_length) {
           chunk_size = 0;
           chunk_header_bytes[0] = 0;
         }
-
+        Serial.printf("https.getSize() %ld\n", https.getSize());
+        Serial.flush();
         offset = 0;
         while(stream->available()) {
           byte = stream->read();
@@ -26127,142 +26412,6 @@ void wikipedia_show_artice(char *lang, char *title) {
 #endif
 // IS_WIFI_ENABLED
 
-#ifdef IS_BLE_ENABLED
-
-// ====================================================
-// BLE список устройств
-// ====================================================
-
-void ble(char mode, char *io_buff) {
-  char **networks;
-  int button_pressed;
-  int networks_found;
-  int networks_unique;
-  int network_index;
-  int network_offset = 0;
-  int network_selected = 0;
-  int i;
-  int wifi_status;
-  long millis_connecting_start;
-  char network_listed;
-  char rescan_flag;
-  char password[80];
-  char *buttons[] = {
-    "Connect", "Rescan",
-    NULL
-  };
-  char app_icon[] = {
-    16, 16,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 
-    0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0F, 
-    0xF0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 
-    0xF0, 0xFF, 0xFF, 0xF0, 0x0F, 0xFF, 0xFF, 0x0F, 
-    0xF0, 0xFF, 0xFF, 0xF0, 0xF0, 0xFF, 0xFF, 0x0F, 
-    0xF0, 0xFF, 0xF0, 0xF0, 0xFF, 0x0F, 0xFF, 0x0F, 
-    0xF0, 0xFF, 0xFF, 0x00, 0xF0, 0xFF, 0xFF, 0x0F, 
-    0xF0, 0xFF, 0xFF, 0xF0, 0x0F, 0xFF, 0xFF, 0x0F, 
-    0xF0, 0xFF, 0xFF, 0xF0, 0x0F, 0xFF, 0xFF, 0x0F, 
-    0xF0, 0xFF, 0xFF, 0x00, 0xF0, 0xFF, 0xFF, 0x0F, 
-    0xF0, 0xFF, 0xF0, 0xF0, 0xFF, 0x0F, 0xFF, 0x0F, 
-    0xF0, 0xFF, 0xFF, 0xF0, 0xF0, 0xFF, 0xFF, 0x0F, 
-    0xF0, 0xFF, 0xFF, 0xF0, 0x0F, 0xFF, 0xFF, 0x0F, 
-    0xF0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 
-    0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0F, 
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 
-  };
-  BLEScan* pBLEScan;
-
-  if(mode == APP_MODE_RETURN_NAME) {
-    strcpy(io_buff, "BLE");
-    return;
-  }
-  if(mode == APP_MODE_RETURN_NAME_SHORT) {
-    strcpy(io_buff, "BLE");
-    return;
-  }
-  if(mode == APP_MODE_RETURN_ICON) {
-    memcpy(io_buff, app_icon, 130);
-    return;
-  }
-
-  networks = (char**)malloc(WIFI_MAX_NETWORKS * sizeof(char *));
-  for(network_index = 0; network_index < WIFI_MAX_NETWORKS; network_index++) {
-    networks[network_index] = NULL;
-  }
-
-  clearScreen();
-  drawAppTitle("BLE");
-
-  rescan_flag = 1;
-  while(1) {
-    tft.fillRect(0, 16, tft.width(), tft.height() - 16, color_scheme_bg);
-    if(rescan_flag) {
-      tft.setTextColor(color_scheme_fg, color_scheme_bg);
-      tft.drawString("Scanning...      ", 1, 16, FONT_DEFAULT);
-      for(network_index = 0; network_index < WIFI_MAX_NETWORKS; network_index++) {
-        if(networks[network_index]) {
-          free(networks[network_index]);
-        }
-        networks[network_index] = NULL;
-      }
-
-      BLEDevice::init("");
-      pBLEScan = BLEDevice::getScan(); 
-      pBLEScan->setActiveScan(true); 
-      pBLEScan->setInterval(100);
-      pBLEScan->setWindow(99);
-      BLEScanResults *foundDevices = pBLEScan->start(5, false);
-
-      networks_unique = 0;
-      networks_found = foundDevices->getCount();
-      for (i = 0; i < networks_found; i++) {
-        BLEAdvertisedDevice device = foundDevices->getDevice(i);
-        networks[networks_unique] = (char *)malloc(80 * sizeof(char));
-        if(strcmp(device.getName().c_str(), "") != 0) {
-          strcpy(networks[networks_unique], device.getName().c_str());
-        }
-        else {
-          strcpy(networks[networks_unique], device.getAddress().toString().c_str());
-        }
-        networks_unique++;
-      }
-      pBLEScan->clearResults();
-      rescan_flag = 0;
-    }
-
-    tft.setTextColor(color_scheme_fg, color_scheme_bg);
-    tft.drawString("Select device:", 1, 16, FONT_DEFAULT);
-
-    touchCheckList(0, 32, tft.width(), tft.height() - 72, networks, 15, &network_offset, &network_selected);
-    drawList(0, 32, tft.width(), tft.height() - 72, networks, 15, &network_offset, &network_selected);
-
-    drawButtonMatrix(0, 280, tft.width(), tft.height() - 280, buttons, 2, 1);
-    
-    touchWaitPress();
-    touchCheckList(0, 32, tft.width(), tft.height() - 32 - 40, networks, 15, &network_offset, &network_selected);
-
-    button_pressed = touchCheckMatrix(0, 280, tft.width(), tft.height() - 280, buttons, 2, 1);
-    if(button_pressed != -1) {
-      if(button_pressed == 0) {
-      }
-      else if(button_pressed == 1) {
-        rescan_flag = 1;
-      }
-    }
-
-    touchWaitReleaseOrExit();
-    if(global_exit_flag) {
-      // Флаг не сбрасываем, так как не основное приложение
-      drawAppTitle("Exit");
-      touchWaitRelease();
-      return;
-    }
-    touchWaitRelease();
-  }
-}
-
-#endif // IS_BLE_ENABLED
-
 // ====================================================
 // I2C сканер
 // ====================================================
@@ -27318,7 +27467,6 @@ void dashboard_bitcoin() {
 
 void dashboard_random_useless_facts() {
   char buff[500];
-  char ruf_list[2048];
   int len;
   int i;
   int x, y;
@@ -27341,9 +27489,6 @@ void dashboard_random_useless_facts() {
     drawError("Wi-Fi connection required");
     return;
   }
-
-  strcpy(ruf_list, "");
-  //memcpy(ruf_list, 0, 2048);
 
   update_fact = 1;
 
@@ -27379,7 +27524,6 @@ void dashboard_random_useless_facts() {
           Serial.println(buff);
           utf8_to_cp1251(buff);
           Serial.println(buff);
-          strcpy(ruf_list, buff);
         }
         else {
           get_current_time_hms_formatted(buff);
@@ -28606,6 +28750,7 @@ void settings(char mode, char *io_buff) {
     "Power",
     "Wi-Fi",
     "Morse",
+    "Weather",
     NULL
   };
   char app_icon[] = {
@@ -28717,6 +28862,9 @@ void settings(char mode, char *io_buff) {
       }
       if(button_pressed == 16) {
         morse_settings(APP_MODE_LAUNCH, NULL);
+      }
+      if(button_pressed == 17) {
+        weather_settings();
       }
       
       clearScreen();
@@ -29333,7 +29481,7 @@ void pim_app(char *title, char *path, function_conversion_pointer file_to_list_f
   int file_selected = 0;
   int i, j;
   int offset;
-  char buff[80];
+  char buff[160];
   char left[80];
   char right[80];
   char byte;
@@ -29341,7 +29489,13 @@ void pim_app(char *title, char *path, function_conversion_pointer file_to_list_f
   char **files_list = NULL;
   char **visible_list = NULL;
   char *tmp = NULL;
-
+  int menu_selected;
+  char *menu_items[] = {
+    "Copy",
+    "Paste",
+    "Exit",
+    NULL
+  };
   // Очищаем экран
   clearScreen();
   drawAppTitle(title);
@@ -29436,6 +29590,35 @@ void pim_app(char *title, char *path, function_conversion_pointer file_to_list_f
     drawButtonMatrix(0, 280, tft.width(), 40, buttons, buttons_count, 1);
 
     touchWaitPress();
+    if(touchIsMenuTap()) {
+      menu_selected = show_menu(0, 16, tft.width() / 2, 2 + 24 * get_list_length(menu_items), menu_items);
+      // Copy
+      if(menu_selected == 0) {
+        if(file_selected >= 0) {
+          sprintf(buff, "%s/%s", path, files_list[file_selected]);
+          clipboard_copy(buff);
+        }
+      }
+      // Paste
+      else if(menu_selected == 1) {
+        if(Storage->exists(clipboard)) {
+          // Новое имя файла
+          pim_new_filename_path(path, buff);
+          // Копировать старый файл в новый
+          cp_recursive_between_storages(Storage, clipboard, Storage, buff);
+          // Переименовывать нет смысла, так как содержимое совпадает
+          // Да и не любой файл переименовывается так
+          update_list_flag = 1;
+        }
+        else {
+          drawError("File not exists!");
+        }
+      }
+      // Exit
+      else if(menu_selected == 2) {
+        global_exit_flag = 1;
+      }
+    }
 
     touchCheckList(0, 16 + 4, tft.width(), 16 * 16, visible_list, 16, &file_offset, &file_selected);
     button_pressed = touchCheckMatrix(0, 280, tft.width(), 40, buttons, buttons_count, 1);
@@ -29512,8 +29695,7 @@ void pim_rename_file(char *path, char *old_filename, char *prefix) {
     for(offset = 1;; offset++) {
       sprintf(new_filename, "%d", offset);
       sprintf(new_path_filename, "%s/%s%s", path, prefix ? prefix : "", new_filename);
-      file = Storage->open(new_path_filename);
-      if(!file) {
+      if(!Storage->exists(new_path_filename)) {
         break;
       }
       file.close();
@@ -29535,740 +29717,31 @@ void pim_rename_file(char *path, char *old_filename, char *prefix) {
   }
 }
 
+int pim_new_filename(char *path, char *new_filename) {
+  int index = 0;
+  fs::File file;
+  do {
+    index++;
+    sprintf(new_filename, "%s/%d", path, index);
+  } while(Storage->exists(new_filename));
+  sprintf(new_filename, "%d", index);
+  return index;
+}
+
+int pim_new_filename_path(char *path, char *new_filename) {
+  int index = 0;
+  fs::File file;
+  do {
+    index++;
+    sprintf(new_filename, "%s/%d", path, index);
+  } while(Storage->exists(new_filename));
+  sprintf(new_filename, "%s/%d", path, index);
+  return index;
+}
+
 // ====================================================
 // Общие функции для устройства
 // ====================================================
-
-uint32_t ip2long(IPAddress ip) {
-  return ((uint32_t)ip[0] << 24) |
-          ((uint32_t)ip[1] << 16) |
-          ((uint32_t)ip[2] << 8) |
-          ip[3];
-}
-
-IPAddress long2ip(uint32_t n) {
-  return IPAddress(
-    (n >> 24) & 0xFF,
-    (n >> 16) & 0xFF,
-    (n >> 8)  & 0xFF,
-    n & 0xFF
-  );
-}
-
-void file_base16_encode(char *from_filename, char *to_filename) {
-  char out_buff[4];
-  int byte;
-  fs::File file_from;
-  fs::File file_to;
-
-  file_from = Storage->open(from_filename);
-  if(to_filename) {
-    file_to = Storage->open(to_filename, FILE_WRITE);
-  }
-  while(file_from.available()) {
-    byte = file_from.read();
-    sprintf(out_buff, "%02X", byte);
-    if(to_filename) file_to.print(out_buff); else terminal_print(out_buff);
-  }
-  
-  if(to_filename) {
-    file_to.close();
-  }
-  else {
-    terminal_println("");
-  }
-  file_from.close();
-}
-
-void file_base16_decode(char *from_filename, char *to_filename) {
-  char in_buff[4];
-  int byte, byte2;
-  int byte_out;
-  fs::File file_from;
-  fs::File file_to;
-
-  file_from = Storage->open(from_filename);
-  if(to_filename) {
-    file_to = Storage->open(to_filename, FILE_WRITE);
-  }
-  memset(in_buff, 0, 4);
-  while(file_from.available()) {
-    byte_out = 0;
-    in_buff[0] = file_from.read();
-    in_buff[1] = file_from.read();
-    sscanf(in_buff, "%02X", &byte_out);
-    if(to_filename) file_to.print((char)byte_out); else terminal_print_char((char)byte_out);
-  }
-  
-  if(to_filename) {
-    file_to.close();
-  }
-  else {
-    terminal_println("");
-  }
-  file_from.close();
-}
-
-void file_base32_encode(char *from_filename, char *to_filename) {
-  char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  char byte_out;
-  char byte_in;
-  int bit_index_in = 0;
-  int bit_index_out = 0;
-  int index_out = 0;
-  int byte_index_out = 0;
-  int eof = 0;
-  int i;
-  fs::File file_from;
-  fs::File file_to;
-
-  file_from = Storage->open(from_filename);
-  if(to_filename) {
-    file_to = Storage->open(to_filename, FILE_WRITE);
-  }
-  bit_index_in = 0;
-  byte_out = 0;
-  index_out = 0;
-  eof = 0;
-  byte_index_out = 0;
-  while(file_from.available() || bit_index_in > 0 || bit_index_out > 0) {
-    if(bit_index_in == 0) {
-      if(file_from.available()) {
-        byte_in = file_from.read();
-      }
-      else {
-        byte_in = 0;
-      }
-    }
-
-    index_out = index_out << 1 | ((byte_in >> (7 - bit_index_in)) & 1);
-    
-    bit_index_out++;
-    if(bit_index_out == 5) {
-      byte_out = alphabet[index_out];
-      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-      bit_index_out = 0;
-      index_out = 0;
-      byte_index_out = (byte_index_out + 1) % 8;
-
-      if(!file_from.available() && eof) {
-        if(byte_index_out > 0) {
-          byte_out = '=';
-          for(i = byte_index_out; i < 8; i++) {
-            if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-          }
-        }
-        break;
-      }
-    }
-    bit_index_in++;
-    if(bit_index_in == 8) {
-      if(!file_from.available()) eof = 1;
-      bit_index_in = 0;
-    }
-  }
-
-  if(to_filename) {
-    file_to.close();
-  }
-  else {
-    terminal_println("");
-  }
-  file_from.close();
-}
-
-void file_base32_decode(char *from_filename, char *to_filename) {
-  char byte_out;
-  char byte_in;
-  int bit_index_in = 0;
-  int bit_index_out = 0;
-  int index_out = 0;
-  int byte_index_out = 0;
-  int eof = 0;
-  int i;
-  fs::File file_from;
-  fs::File file_to;
-
-  file_from = Storage->open(from_filename);
-  if(to_filename) {
-    file_to = Storage->open(to_filename, FILE_WRITE);
-  }
-  bit_index_in = 0;
-  byte_out = 0;
-  index_out = 0;
-  eof = 0;
-  byte_index_out = 0;
-  while(file_from.available() || bit_index_in > 0 || bit_index_out > 0) {
-    if(bit_index_in == 0) {
-      if(file_from.available()) {
-        byte_in = file_from.read();
-        if(byte_in == '=') break;
-        byte_in = base32_get_bits(byte_in);
-      }
-      else {
-        byte_in = 0;
-      }
-    }
-
-    index_out = index_out << 1 | ((byte_in >> (4 - bit_index_in)) & 1);
-    
-    bit_index_out++;
-    if(bit_index_out == 8) {
-      byte_out = index_out;
-      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-      bit_index_out = 0;
-      index_out = 0;
-    }
-    bit_index_in++;
-    if(bit_index_in == 5) {
-      if(!file_from.available()) eof = 1;
-      bit_index_in = 0;
-    }
-  }
-
-  if(to_filename) {
-    file_to.close();
-  }
-  else {
-    terminal_println("");
-  }
-  file_from.close();
-}
-
-char base32_get_bits(char c) {
-  char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  if(c >= 'A' && c <= 'Z') return c - 'A';
-  if(c >= '2' && c <= '7') return c - '2' + 26;
-
-  return -1;
-}
-
-void file_base64_encode(char *from_filename, char *to_filename) {
-  char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  char in_buff[3];
-  char out_buff[4];
-  char byte_out;
-  fs::File file_from;
-  fs::File file_to;
-
-  file_from = Storage->open(from_filename);
-  if(to_filename) {
-    file_to = Storage->open(to_filename, FILE_WRITE);
-  }
-  while(file_from.available()) {
-    in_buff[0] = file_from.read();
-    // xxxxxx00 00000000 00000000
-    out_buff[0] = in_buff[0] >> 2;
-    byte_out = alphabet[out_buff[0]];
-    if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-    
-    if(!file_from.available()) {
-      out_buff[1] = ((in_buff[0] & B00000011) << 4);
-      byte_out = alphabet[out_buff[1]];
-      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-      byte_out = '=';
-      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-      break;
-    }
-
-    in_buff[1] = file_from.read();
-    // 000000xx xxxx0000 00000000
-    out_buff[1] = ((in_buff[0] & B00000011) << 4) | (in_buff[1] >> 4);
-    byte_out = alphabet[out_buff[1]];
-    if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-    if(!file_from.available()) {
-      out_buff[2] = ((in_buff[1] & B00001111) << 2);
-      byte_out = alphabet[out_buff[2]];
-      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-      byte_out = '=';
-      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-      break;
-    }
-
-    in_buff[2] = file_from.read();
-    // 00000000 0000xxxx xx000000
-    out_buff[2] = ((in_buff[1] & B00001111) << 2) | (in_buff[2] >> 6);
-    byte_out = alphabet[out_buff[2]];
-    if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-
-    // 00000000 00000000 00xxxxxx
-    out_buff[3] = (in_buff[2] & B00111111);
-    byte_out = alphabet[out_buff[3]];
-    if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-  }
-  
-  if(to_filename) {
-    file_to.close();
-  }
-  else {
-    terminal_println("");
-  }
-  file_from.close();
-}
-
-void file_base64_decode(char *from_filename, char *to_filename) {
-  char byte_out;
-  char byte_in;
-  int bit_index_in = 0;
-  int bit_index_out = 0;
-  int index_out = 0;
-  int byte_index_out = 0;
-  int eof = 0;
-  int i;
-  fs::File file_from;
-  fs::File file_to;
-
-  file_from = Storage->open(from_filename);
-  if(to_filename) {
-    file_to = Storage->open(to_filename, FILE_WRITE);
-  }
-  bit_index_in = 0;
-  byte_out = 0;
-  index_out = 0;
-  eof = 0;
-  byte_index_out = 0;
-  while(file_from.available() || bit_index_in > 0 || bit_index_out > 0) {
-    if(bit_index_in == 0) {
-      if(file_from.available()) {
-        byte_in = file_from.read();
-        if(byte_in == '=') break;
-        byte_in = base64_get_bits(byte_in);
-      }
-      else {
-        byte_in = 0;
-      }
-    }
-
-    index_out = index_out << 1 | ((byte_in >> (5 - bit_index_in)) & 1);
-    
-    bit_index_out++;
-    if(bit_index_out == 8) {
-      byte_out = index_out;
-      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
-      bit_index_out = 0;
-      index_out = 0;
-    }
-    bit_index_in++;
-    if(bit_index_in == 6) {
-      if(!file_from.available()) eof = 1;
-      bit_index_in = 0;
-    }
-  }
-
-  if(to_filename) {
-    file_to.close();
-  }
-  else {
-    terminal_println("");
-  }
-  file_from.close();
-}
-
-char base64_get_bits(char c) {
-  char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  if(c >= 'A' && c <= 'Z') return c - 'A';
-  if(c >= 'a' && c <= 'z') return c - 'a' + 26;
-  if(c >= '0' && c <= '9') return c - '0' + 26 + 26;
-  if(c == '+') return 62;
-  if(c == '/') return 63;
-
-  return -1;
-}
-
-void file_aes_encrypt(char *password, char *from_filename, char *to_filename) {
-  char *data_in;
-  char *data_out;
-  long offset;
-  long in_file_size;
-  long out_file_size;
-  int i;
-  fs::File file_from;
-  fs::File file_to;
-
-  memset(aes_encryption_key, 0, 32);
-  for(i = 0; i < 32; i++) {
-    aes_encryption_key[i] = password[i];
-    if(password[i] == 0) break;
-  }
-
-  file_from = Storage->open(from_filename);
-  if(!file_from) {
-    terminal_println("Unable to open input file");
-    return;
-  }
-  in_file_size = file_from.size();
-  data_in = (char *)malloc(EDIT_FILE_LENGTH_MAX * sizeof(char));
-  if(!data_in) {
-    terminal_println("Unable to reserve memory");
-    return;
-  }
-
-  offset = 0;
-  while(file_from.available()) {
-    data_in[offset] = file_from.read();
-    offset++;
-    data_in[offset] = 0;
-  }
-  file_from.close();
-
-  out_file_size = 16 + (((in_file_size + 1) / 16) + 1) * 16;
-  data_out = (char *)malloc(EDIT_FILE_LENGTH_MAX * sizeof(char));
-  if(!data_out) {
-    terminal_println("Unable to reserve memory");
-    free(data_in);
-    return;
-  }
-
-  Serial.printf("encryptAES %s %d %d\n", data_in, in_file_size, out_file_size);
-  terminal_println("encryptAES before"); terminal_show_screen(); delay(1000);
-  encryptAES((uint8_t*) data_in, in_file_size + 1, (uint8_t*) data_out, out_file_size);
-  terminal_println("encryptAES after"); terminal_show_screen(); delay(1000);
-
-  if(to_filename) {
-    file_to = Storage->open(to_filename, FILE_WRITE);
-    file_to.write((const uint8_t *)data_out, out_file_size);
-    file_to.close();
-  }
-  else {
-    for(offset = 0; offset < out_file_size; offset++) {
-      terminal_print_char(data_out[offset]);
-    }
-  }
-}
-
-void file_aes_decrypt(char *password, char *from_filename, char *to_filename) {
-  char *data_in;
-  char *data_out;
-  long offset;
-  long in_file_size;
-  long out_file_size;
-  int i;
-  fs::File file_from;
-
-  memset(aes_encryption_key, 0, 32);
-  for(i = 0; i < 32; i++) {
-    aes_encryption_key[i] = password[i];
-    if(password[i] == 0) break;
-  }
-
-  file_from = Storage->open(from_filename);
-  if(!file_from) {
-    terminal_println("Unable to open input file");
-    return;
-  }
-  in_file_size = file_from.size();
-  data_in = (char *)malloc(in_file_size * sizeof(char));
-  if(!data_in) {
-    terminal_println("Unable to reserve memory");
-    return;
-  }
-
-  offset = 0;
-  data_in[offset] = 0;
-  while(file_from.available()) {
-    data_in[offset] = file_from.read();
-    offset++;
-  }
-  file_from.close();
-
-  // Выход меньше на 16 байт (вектор инициализации)
-  out_file_size = in_file_size - 16;
-  data_out = (char *)malloc(out_file_size * sizeof(char));
-  if(!data_out) {
-    terminal_println("Unable to reserve memory");
-    free(data_in);
-    return;
-  }
-  
-  decryptAES((uint8_t*) data_in, in_file_size, (uint8_t*) data_out);
-  
-  if(to_filename) {
-    write_file_from_buff(to_filename, data_out);
-  }
-  else {
-    terminal_print(data_out);
-    terminal_println("");
-  }
-}
-
-#ifdef IS_UNZIP_ENABLED
-
-UNZIP *zip = NULL;
-fs::File zip_file;
-
-void * openZIP(const char *filename, int32_t *size) {
-  zip_file = Storage->open(filename);
-  *size = zip_file.size();
-  return (void *)&zip_file;
-}
-
-// Функция обратного вызова для чтения порций данных из ZIP-файла
-int32_t readZIP(void *p, uint8_t *buffer, int32_t length) {
-  ZIPFILE *pzf = (ZIPFILE *)p;
-  fs::File *f = (File *)pzf->fHandle;
-  return f->read(buffer, length);
-}
-
-// Функция обратного вызова для перемещения указателя в файле ZIP
-int32_t seekZIP(void *p, int32_t position, int iType) {
-  ZIPFILE *pzf = (ZIPFILE *)p;
-  fs::File *f = (File *)pzf->fHandle;
-  if (iType == SEEK_SET)
-    return f->seek(position);
-  else if (iType == SEEK_END) {
-    return f->seek(position + pzf->iSize); 
-  } else { // SEEK_CUR
-    long l = f->position();
-    return f->seek(l + position);
-  }
-}
-
-void closeZIP(void *p) {
-  ZIPFILE *pzf = (ZIPFILE *)p;
-  fs::File *f = (File *)pzf->fHandle;
-  if (f) f->close();
-}
-
-void file_unzip(char *archive_filename, char *destination) {
-  char dest_forder[160];
-  char src_filename[256];
-  char dst_filename[256];
-  unz_file_info fi;
-  uint32_t fileSize;
-  int result;
-  int rc;
-  // Буфер для извлечения данных
-  uint8_t buffer[512];
-  fs::File outFile;
-  fs::File zipFile;
-
-  // Проверка и подготовка данных
-  if(!Storage->exists(archive_filename)) {
-    terminal_println("Archive not exists");
-    return;
-  }
-  if(destination == 0) {
-    strcpy(dest_forder, terminal_current_path);
-  }
-  else {
-    strcpy(dest_forder, destination);
-  }
-  
-  // Распаковка
-  zipFile = Storage->open(archive_filename);
-  if(!zipFile) {
-    terminal_println("Unable to open archive file");
-    return;
-  }
-  zipFile.close();
-
-  zip = new UNZIP;
-  rc = zip->openZIP(archive_filename, openZIP, closeZIP, readZIP, seekZIP);
-  if (rc != UNZ_OK) {
-    terminal_println("Unable to open ZIP: %d");
-    zipFile.close();
-    delete zip;
-    return;
-  }
-    
-  // Перебираем файлы внутри архива
-  zip->gotoFirstFile();
-  do {
-    // Получаем информацию о текущем файле в архиве
-    zip->getFileInfo(&fi, src_filename, sizeof(src_filename), NULL, 0, NULL, NULL);
-    terminal_println(src_filename);
-    
-    // Создаем такой же файл в ФС
-    sprintf(dst_filename, "%s/%s", dest_forder, src_filename);
-    outFile = Storage->open(dst_filename, FILE_WRITE);
-    
-    if(outFile) {
-      uint32_t bytesLeft = fileSize;
-      while (bytesLeft > 0) {
-        int32_t toRead = min((uint32_t)sizeof(buffer), bytesLeft);
-        zip->readCurrentFile(buffer, toRead);
-        outFile.write(buffer, toRead);
-        bytesLeft -= toRead;
-      }
-      outFile.close();
-      terminal_println("Completed");
-    } else {
-      terminal_println("Unable to open file");
-    }
-  } while(zip->gotoNextFile() == UNZ_OK);
-    
-  delete zip;
-  // Обработка результата
-  if(result == 0) {
-    terminal_println("Success");
-  }
-  else {
-    terminal_println("Error occured");
-  }
-}
-
-#endif // IS_UNZIP_ENABLED
-
-void file_utf8_to_cp1251(char *from_filename, char *to_filename_arg) {
-  int byte;
-  int byte_out;
-  char buff[80];
-  char postfix[40];
-  char to_filename[160];
-  int offset;
-  fs::File file_from;
-  fs::File file_to;
-
-  if(!Storage) {
-    terminal_println("Storage not available");
-    return;
-  }
-
-  // Если исходный и конечный файл совпадают - кодируем через временный файл, добавляем постфикс
-  if(!to_filename_arg || strcmp(from_filename, to_filename_arg) == 0) {
-      strcpy(to_filename, from_filename);
-      random_hexstring(postfix, 8);
-      strcat(to_filename, postfix);
-  }
-  else {
-    strcpy(to_filename, to_filename_arg);
-  }
-
-  if(!Storage->exists(from_filename)) {
-    terminal_println("Source file not exists");
-    return;
-  }
-  file_from = Storage->open(from_filename);
-  if(!file_from) {
-    terminal_println("Unable to open source file");
-    return;
-  }
-
-  file_to = Storage->open(to_filename, FILE_WRITE);
-  if(!file_to) {
-    terminal_println("Unable to open destination file");
-    return;
-  }
-
-  offset = 0;
-  while(file_from.available()) {
-    byte = file_from.read();
-    buff[offset] = byte;
-    offset++;
-
-    if(utf8_is_double_byte(byte)) {
-      // Ещё байт
-      byte = file_from.read();
-      buff[offset] = byte;
-      offset++;
-    }
-    else if(utf8_is_triple_byte(byte)) {
-      // Ещё два байта
-      byte = file_from.read();
-      buff[offset] = byte;
-      offset++;
-      byte = file_from.read();
-      buff[offset] = byte;
-      offset++;
-    }
-    else if(utf8_is_quad_byte(byte)) {
-      // Ещё три байта
-      byte = file_from.read();
-      buff[offset] = byte;
-      offset++;
-      byte = file_from.read();
-      buff[offset] = byte;
-      offset++;
-      byte = file_from.read();
-      buff[offset] = byte;
-      offset++;
-    }
-
-    // Если буфер заполнен, или файл закончился
-    if(offset >= 70 || !file_from.available()) {
-      buff[offset] = 0;
-      utf8_to_cp1251(buff);
-      file_to.print(buff);
-      offset = 0;
-      buff[offset] = 0;
-    }
-  }
-  file_to.close();
-  file_from.close();
-
-  // Если исходный и конечный файл совпадают - кодировали через временный файл, переименовываем
-  if(!to_filename_arg || strcmp(from_filename, to_filename_arg) == 0) {
-    Storage->remove(from_filename);
-    Storage->rename(to_filename, from_filename);
-  }
-}
-
-void file_cp1251_to_utf8(char *from_filename, char *to_filename_arg) {
-  char in_buff[2];
-  char out_buff[3];
-  char to_filename[160];
-  char postfix[40];
-  fs::File file_from;
-  fs::File file_to;
-
-  in_buff[0] = 0;
-  in_buff[1] = 0;
-
-  if(!Storage) {
-    terminal_println("Storage not available");
-    return;
-  }
-
-  // Если исходный и конечный файл совпадают - кодируем через временный файл, добавляем постфикс
-  if(!to_filename_arg || strcmp(from_filename, to_filename_arg) == 0) {
-      strcpy(to_filename, from_filename);
-      random_hexstring(postfix, 8);
-      strcat(to_filename, postfix);
-  }
-  else {
-    strcpy(to_filename, to_filename_arg);
-  }
-
-  if(!Storage->exists(from_filename)) {
-    terminal_println("Source file not exists");
-    return;
-  }
-
-  file_from = Storage->open(from_filename);
-  file_from = Storage->open(from_filename);
-  if(!file_from) {
-    terminal_println("Unable to open source file");
-    return;
-  }
-
-  file_to = Storage->open(to_filename, FILE_WRITE);
-  if(!file_to) {
-    terminal_println("Unable to open destination file");
-    return;
-  }
-
-  while(file_from.available()) {
-    in_buff[0] = file_from.read();
-    cp1251_to_utf8(in_buff, out_buff);
-
-    if(strlen(out_buff) == 1) {
-      file_to.write(out_buff[0]);
-    }
-    else {
-      file_to.write(out_buff[0]);
-      file_to.write(out_buff[1]);
-    }
-  }
-  file_to.close();
-  file_from.close();
-
-  // Если исходный и конечный файл совпадают - кодировали через временный файл, переименовываем
-  if(!to_filename_arg || strcmp(from_filename, to_filename_arg) == 0) {
-    Storage->remove(from_filename);
-    Storage->rename(to_filename, from_filename);
-  }
-}
 
 // ====================================================
 // Просмотр файлов, текстов
@@ -35291,10 +34764,13 @@ void chess_checkers() {
   char field_changed_flag;
   char new_guess_flag;
   char buff[80];
+  char last_move[80];
   int x, y;
   int x_select, y_select;
   int x_cycle, y_cycle;
   int i;
+
+  strcpy(last_move, "");
 
   clearScreen();
   drawAppTitle("Checkers");
@@ -35325,7 +34801,7 @@ void chess_checkers() {
       field_changed_flag = 0;
     }
 
-    //drawTextBar(buff, 0, 16, tft.width(), tft.fontHeight(FONT_BIG) + 4, color_scheme_fg, color_scheme_bg, FONT_BIG);
+    drawTextBarDefault(last_move, 0, tft.height() - 32, tft.width(), 32);
 
     if(touchCheckNowait() == 0) {
       continue;
@@ -35356,6 +34832,7 @@ void chess_checkers() {
           if(field[x + y * 8] == 'C' && y == 0) {
             field[x + y * 8] = 'S';
           }
+          sprintf(last_move, "Last: %s %c%d - %c%d", field[x_select + y_select * 8] < 'a' ? "white" : "black", 'a' + x_select, 8 - y_select, 'a' + x, 8 - y);
           // Зачищаем исходное поле
           field[x_select + y_select * 8] = 0;
           // Зачищаем промежуточные поля
@@ -35478,7 +34955,10 @@ void chess_chessboard() {
   char init_field_flag = 0;
   char field_changed_flag = 0;
   char buff[80];
+  char last_move[80];
   char tmp;
+
+  strcpy(last_move, "");
 
   clearScreen();
   drawAppTitle("Chessboard");
@@ -35525,9 +35005,11 @@ void chess_chessboard() {
       field_changed_flag = 0;
     }
 
-    tft.setTextColor(color_scheme_fg, color_scheme_bg);
-    sprintf(buff, "Time: %d    ", (millis() - start_millis) / 1000);
-    tft.drawString(buff, tft.width() / 2, 20, FONT_DEFAULT);
+    drawTextBarDefault(last_move, 0, tft.height() - 32, tft.width(), 32);
+
+    //tft.setTextColor(color_scheme_fg, color_scheme_bg);
+    //sprintf(buff, "Time: %d    ", (millis() - start_millis) / 1000);
+    //tft.drawString(buff, tft.width() / 2, 20, FONT_DEFAULT);
 
     if(touchCheckNowait() == 0) {
       continue;
@@ -35549,11 +35031,14 @@ void chess_chessboard() {
         }
         else {
           // Если поле пустое или цвета фигур отличаются (6-й бит - регистр)
+          sprintf(last_move, "Last: %s %c%d - %c%d", field[x_select + y_select * 8] < 'a' ? "white" : "black", 'a' + x_select, 8 - y_select, 'a' + x, 8 - y);
+
           Serial.printf("%c %c %d %d %x %x\n", field[x + y * 8], field[x_select + y_select * 8], field[x + y * 8] & B00100000, field[x_select + y_select * 8] & B00100000, field[x + y * 8] & B00100000, field[x_select + y_select * 8] & B00100000);
           if(field[x + y * 8] == 0 || (field[x + y * 8] & B00100000) != (field[x_select + y_select * 8] & B00100000)) {
             field[x + y * 8] = field[x_select + y_select * 8];
             field[x_select + y_select * 8] = 0;
           }
+
           x_select = -1;
           y_select = -1;
           field_changed_flag = 1;
@@ -36450,6 +35935,13 @@ void metronome(char mode, char *io_buff) {
     0x0F, 0x03, 0x33, 0x33, 0x33, 0x33, 0x30, 0xF0, 
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 
   };
+  int menu_selected;
+  char *menu_items[] = {
+    "Copy",
+    "Paste",
+    "Exit",
+    NULL
+  };
 
   if(mode == APP_MODE_RETURN_NAME) {
     strcpy(io_buff, "Metronome");
@@ -36507,6 +35999,25 @@ void metronome(char mode, char *io_buff) {
     }
     if(!started_flag) {
       touchWaitPress();
+    }
+
+    // Меню
+    if(touchIsMenuTap()) {
+      menu_selected = show_menu(0, 16, tft.width() / 2, 2 + 24 * get_list_length(menu_items), menu_items);
+      if(menu_selected == 0) {
+        sprintf(buff, "%d", tempo);
+        clipboard_copy(buff);
+      }
+      else if(menu_selected == 1) {
+        int new_tempo = strtol(clipboard, NULL, 10);
+        if(new_tempo != 0) {
+          tempo = new_tempo;
+          redraw_flag = 1;
+        }
+      }
+      else if(menu_selected == 2) {
+        global_exit_flag = 1;
+      }
     }
 
     button_pressed = touchCheckMatrix(0, 60, tft.width(), 32 * 2, buttons_start_stop, 2, 2);
@@ -36588,7 +36099,9 @@ void metronome(char mode, char *io_buff) {
 }
 
 // ====================================================
+// ====================================================
 // Начиная отсюда идут общие функции
+// ====================================================
 // ====================================================
 
 // ====================================================
@@ -37998,6 +37511,71 @@ void string_paste(char *str, int to, char *data) {
   memcpy(str + to, data, add);
 }
 
+// Родительская папка для пути
+void path_get_parent_folder(char *path) {
+  char *tmp = NULL;
+
+  // Если пустая строка или корневая папка - вернуть корневую папку
+  if(strlen(path) <= 1) {
+    strcpy(path, "/");
+    return;
+  }
+  
+  // Убираем / в конце, если он есть
+  if(path[strlen(path) - 1] == '/') {
+    path[strlen(path) - 1] = 0;
+  }
+
+  // Находим последний слеш, убираем его
+  tmp = strchr(path + 1, '/');
+  if(tmp) {
+    while(strchr(tmp + 1, '/') != NULL) {
+      tmp = strchr(tmp + 1, '/');
+    }
+    *tmp = 0;
+  }
+}
+
+// Имя последнего элемента в пути
+void path_get_latest_element_name(char *path, char *name) {
+  char *tmp = NULL;
+  strcpy(name, "");
+  if(strlen(path) <= 1) {
+    return;
+  }
+
+  // Убираем / в конце, если он есть
+  if(path[strlen(path) - 1] == '/') {
+    path[strlen(path) - 1] = 0;
+  }
+
+  // Находим последний слеш, после него последнее имя
+  tmp = strchr(path + 1, '/');
+  if(tmp) {
+    while(strchr(tmp + 1, '/') != NULL) {
+      tmp = strchr(tmp + 1, '/');
+    }
+  }
+
+  strcpy(name, tmp + 1);
+}
+
+uint32_t ip2long(IPAddress ip) {
+  return ((uint32_t)ip[0] << 24) |
+          ((uint32_t)ip[1] << 16) |
+          ((uint32_t)ip[2] << 8) |
+          ip[3];
+}
+
+IPAddress long2ip(uint32_t n) {
+  return IPAddress(
+    (n >> 24) & 0xFF,
+    (n >> 16) & 0xFF,
+    (n >> 8)  & 0xFF,
+    n & 0xFF
+  );
+}
+
 // ====================================================
 // Работа с файлами
 // ====================================================
@@ -38672,6 +38250,721 @@ void file_append_line(char *filename, char *data) {
     file.print(data);
     file.print("\n");
     file.close();
+  }
+}
+
+void file_base16_encode(char *from_filename, char *to_filename) {
+  char out_buff[4];
+  int byte;
+  fs::File file_from;
+  fs::File file_to;
+
+  file_from = Storage->open(from_filename);
+  if(to_filename) {
+    file_to = Storage->open(to_filename, FILE_WRITE);
+  }
+  while(file_from.available()) {
+    byte = file_from.read();
+    sprintf(out_buff, "%02X", byte);
+    if(to_filename) file_to.print(out_buff); else terminal_print(out_buff);
+  }
+  
+  if(to_filename) {
+    file_to.close();
+  }
+  else {
+    terminal_println("");
+  }
+  file_from.close();
+}
+
+void file_base16_decode(char *from_filename, char *to_filename) {
+  char in_buff[4];
+  int byte, byte2;
+  int byte_out;
+  fs::File file_from;
+  fs::File file_to;
+
+  file_from = Storage->open(from_filename);
+  if(to_filename) {
+    file_to = Storage->open(to_filename, FILE_WRITE);
+  }
+  memset(in_buff, 0, 4);
+  while(file_from.available()) {
+    byte_out = 0;
+    in_buff[0] = file_from.read();
+    in_buff[1] = file_from.read();
+    sscanf(in_buff, "%02X", &byte_out);
+    if(to_filename) file_to.print((char)byte_out); else terminal_print_char((char)byte_out);
+  }
+  
+  if(to_filename) {
+    file_to.close();
+  }
+  else {
+    terminal_println("");
+  }
+  file_from.close();
+}
+
+void file_base32_encode(char *from_filename, char *to_filename) {
+  char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  char byte_out;
+  char byte_in;
+  int bit_index_in = 0;
+  int bit_index_out = 0;
+  int index_out = 0;
+  int byte_index_out = 0;
+  int eof = 0;
+  int i;
+  fs::File file_from;
+  fs::File file_to;
+
+  file_from = Storage->open(from_filename);
+  if(to_filename) {
+    file_to = Storage->open(to_filename, FILE_WRITE);
+  }
+  bit_index_in = 0;
+  byte_out = 0;
+  index_out = 0;
+  eof = 0;
+  byte_index_out = 0;
+  while(file_from.available() || bit_index_in > 0 || bit_index_out > 0) {
+    if(bit_index_in == 0) {
+      if(file_from.available()) {
+        byte_in = file_from.read();
+      }
+      else {
+        byte_in = 0;
+      }
+    }
+
+    index_out = index_out << 1 | ((byte_in >> (7 - bit_index_in)) & 1);
+    
+    bit_index_out++;
+    if(bit_index_out == 5) {
+      byte_out = alphabet[index_out];
+      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+      bit_index_out = 0;
+      index_out = 0;
+      byte_index_out = (byte_index_out + 1) % 8;
+
+      if(!file_from.available() && eof) {
+        if(byte_index_out > 0) {
+          byte_out = '=';
+          for(i = byte_index_out; i < 8; i++) {
+            if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+          }
+        }
+        break;
+      }
+    }
+    bit_index_in++;
+    if(bit_index_in == 8) {
+      if(!file_from.available()) eof = 1;
+      bit_index_in = 0;
+    }
+  }
+
+  if(to_filename) {
+    file_to.close();
+  }
+  else {
+    terminal_println("");
+  }
+  file_from.close();
+}
+
+void file_base32_decode(char *from_filename, char *to_filename) {
+  char byte_out;
+  char byte_in;
+  int bit_index_in = 0;
+  int bit_index_out = 0;
+  int index_out = 0;
+  int byte_index_out = 0;
+  int eof = 0;
+  int i;
+  fs::File file_from;
+  fs::File file_to;
+
+  file_from = Storage->open(from_filename);
+  if(to_filename) {
+    file_to = Storage->open(to_filename, FILE_WRITE);
+  }
+  bit_index_in = 0;
+  byte_out = 0;
+  index_out = 0;
+  eof = 0;
+  byte_index_out = 0;
+  while(file_from.available() || bit_index_in > 0 || bit_index_out > 0) {
+    if(bit_index_in == 0) {
+      if(file_from.available()) {
+        byte_in = file_from.read();
+        if(byte_in == '=') break;
+        byte_in = base32_get_bits(byte_in);
+      }
+      else {
+        byte_in = 0;
+      }
+    }
+
+    index_out = index_out << 1 | ((byte_in >> (4 - bit_index_in)) & 1);
+    
+    bit_index_out++;
+    if(bit_index_out == 8) {
+      byte_out = index_out;
+      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+      bit_index_out = 0;
+      index_out = 0;
+    }
+    bit_index_in++;
+    if(bit_index_in == 5) {
+      if(!file_from.available()) eof = 1;
+      bit_index_in = 0;
+    }
+  }
+
+  if(to_filename) {
+    file_to.close();
+  }
+  else {
+    terminal_println("");
+  }
+  file_from.close();
+}
+
+char base32_get_bits(char c) {
+  char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  if(c >= 'A' && c <= 'Z') return c - 'A';
+  if(c >= '2' && c <= '7') return c - '2' + 26;
+
+  return -1;
+}
+
+void file_base64_encode(char *from_filename, char *to_filename) {
+  char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  char in_buff[3];
+  char out_buff[4];
+  char byte_out;
+  fs::File file_from;
+  fs::File file_to;
+
+  file_from = Storage->open(from_filename);
+  if(to_filename) {
+    file_to = Storage->open(to_filename, FILE_WRITE);
+  }
+  while(file_from.available()) {
+    in_buff[0] = file_from.read();
+    // xxxxxx00 00000000 00000000
+    out_buff[0] = in_buff[0] >> 2;
+    byte_out = alphabet[out_buff[0]];
+    if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+    
+    if(!file_from.available()) {
+      out_buff[1] = ((in_buff[0] & B00000011) << 4);
+      byte_out = alphabet[out_buff[1]];
+      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+      byte_out = '=';
+      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+      break;
+    }
+
+    in_buff[1] = file_from.read();
+    // 000000xx xxxx0000 00000000
+    out_buff[1] = ((in_buff[0] & B00000011) << 4) | (in_buff[1] >> 4);
+    byte_out = alphabet[out_buff[1]];
+    if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+    if(!file_from.available()) {
+      out_buff[2] = ((in_buff[1] & B00001111) << 2);
+      byte_out = alphabet[out_buff[2]];
+      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+      byte_out = '=';
+      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+      break;
+    }
+
+    in_buff[2] = file_from.read();
+    // 00000000 0000xxxx xx000000
+    out_buff[2] = ((in_buff[1] & B00001111) << 2) | (in_buff[2] >> 6);
+    byte_out = alphabet[out_buff[2]];
+    if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+
+    // 00000000 00000000 00xxxxxx
+    out_buff[3] = (in_buff[2] & B00111111);
+    byte_out = alphabet[out_buff[3]];
+    if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+  }
+  
+  if(to_filename) {
+    file_to.close();
+  }
+  else {
+    terminal_println("");
+  }
+  file_from.close();
+}
+
+void file_base64_decode(char *from_filename, char *to_filename) {
+  char byte_out;
+  char byte_in;
+  int bit_index_in = 0;
+  int bit_index_out = 0;
+  int index_out = 0;
+  int byte_index_out = 0;
+  int eof = 0;
+  int i;
+  fs::File file_from;
+  fs::File file_to;
+
+  file_from = Storage->open(from_filename);
+  if(to_filename) {
+    file_to = Storage->open(to_filename, FILE_WRITE);
+  }
+  bit_index_in = 0;
+  byte_out = 0;
+  index_out = 0;
+  eof = 0;
+  byte_index_out = 0;
+  while(file_from.available() || bit_index_in > 0 || bit_index_out > 0) {
+    if(bit_index_in == 0) {
+      if(file_from.available()) {
+        byte_in = file_from.read();
+        if(byte_in == '=') break;
+        byte_in = base64_get_bits(byte_in);
+      }
+      else {
+        byte_in = 0;
+      }
+    }
+
+    index_out = index_out << 1 | ((byte_in >> (5 - bit_index_in)) & 1);
+    
+    bit_index_out++;
+    if(bit_index_out == 8) {
+      byte_out = index_out;
+      if(to_filename) file_to.print(byte_out); else terminal_print_char(byte_out);
+      bit_index_out = 0;
+      index_out = 0;
+    }
+    bit_index_in++;
+    if(bit_index_in == 6) {
+      if(!file_from.available()) eof = 1;
+      bit_index_in = 0;
+    }
+  }
+
+  if(to_filename) {
+    file_to.close();
+  }
+  else {
+    terminal_println("");
+  }
+  file_from.close();
+}
+
+char base64_get_bits(char c) {
+  char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  if(c >= 'A' && c <= 'Z') return c - 'A';
+  if(c >= 'a' && c <= 'z') return c - 'a' + 26;
+  if(c >= '0' && c <= '9') return c - '0' + 26 + 26;
+  if(c == '+') return 62;
+  if(c == '/') return 63;
+
+  return -1;
+}
+
+void file_aes_encrypt(char *password, char *from_filename, char *to_filename) {
+  char *data_in;
+  char *data_out;
+  long offset;
+  long in_file_size;
+  long out_file_size;
+  int i;
+  fs::File file_from;
+  fs::File file_to;
+
+  memset(aes_encryption_key, 0, 32);
+  for(i = 0; i < 32; i++) {
+    aes_encryption_key[i] = password[i];
+    if(password[i] == 0) break;
+  }
+
+  file_from = Storage->open(from_filename);
+  if(!file_from) {
+    terminal_println("Unable to open input file");
+    return;
+  }
+  in_file_size = file_from.size();
+  data_in = (char *)malloc(EDIT_FILE_LENGTH_MAX * sizeof(char));
+  if(!data_in) {
+    terminal_println("Unable to reserve memory");
+    return;
+  }
+
+  offset = 0;
+  while(file_from.available()) {
+    data_in[offset] = file_from.read();
+    offset++;
+    data_in[offset] = 0;
+  }
+  file_from.close();
+
+  out_file_size = 16 + (((in_file_size + 1) / 16) + 1) * 16;
+  data_out = (char *)malloc(EDIT_FILE_LENGTH_MAX * sizeof(char));
+  if(!data_out) {
+    terminal_println("Unable to reserve memory");
+    free(data_in);
+    return;
+  }
+
+  Serial.printf("encryptAES %s %d %d\n", data_in, in_file_size, out_file_size);
+  terminal_println("encryptAES before"); terminal_show_screen(); delay(1000);
+  encryptAES((uint8_t*) data_in, in_file_size + 1, (uint8_t*) data_out, out_file_size);
+  terminal_println("encryptAES after"); terminal_show_screen(); delay(1000);
+
+  if(to_filename) {
+    file_to = Storage->open(to_filename, FILE_WRITE);
+    file_to.write((const uint8_t *)data_out, out_file_size);
+    file_to.close();
+  }
+  else {
+    for(offset = 0; offset < out_file_size; offset++) {
+      terminal_print_char(data_out[offset]);
+    }
+  }
+}
+
+void file_aes_decrypt(char *password, char *from_filename, char *to_filename) {
+  char *data_in;
+  char *data_out;
+  long offset;
+  long in_file_size;
+  long out_file_size;
+  int i;
+  fs::File file_from;
+
+  memset(aes_encryption_key, 0, 32);
+  for(i = 0; i < 32; i++) {
+    aes_encryption_key[i] = password[i];
+    if(password[i] == 0) break;
+  }
+
+  file_from = Storage->open(from_filename);
+  if(!file_from) {
+    terminal_println("Unable to open input file");
+    return;
+  }
+  in_file_size = file_from.size();
+  data_in = (char *)malloc(in_file_size * sizeof(char));
+  if(!data_in) {
+    terminal_println("Unable to reserve memory");
+    return;
+  }
+
+  offset = 0;
+  data_in[offset] = 0;
+  while(file_from.available()) {
+    data_in[offset] = file_from.read();
+    offset++;
+  }
+  file_from.close();
+
+  // Выход меньше на 16 байт (вектор инициализации)
+  out_file_size = in_file_size - 16;
+  data_out = (char *)malloc(out_file_size * sizeof(char));
+  if(!data_out) {
+    terminal_println("Unable to reserve memory");
+    free(data_in);
+    return;
+  }
+  
+  decryptAES((uint8_t*) data_in, in_file_size, (uint8_t*) data_out);
+  
+  if(to_filename) {
+    write_file_from_buff(to_filename, data_out);
+  }
+  else {
+    terminal_print(data_out);
+    terminal_println("");
+  }
+}
+
+#ifdef IS_UNZIP_ENABLED
+
+UNZIP *zip = NULL;
+fs::File zip_file;
+
+void * openZIP(const char *filename, int32_t *size) {
+  zip_file = Storage->open(filename);
+  *size = zip_file.size();
+  return (void *)&zip_file;
+}
+
+// Функция обратного вызова для чтения порций данных из ZIP-файла
+int32_t readZIP(void *p, uint8_t *buffer, int32_t length) {
+  ZIPFILE *pzf = (ZIPFILE *)p;
+  fs::File *f = (File *)pzf->fHandle;
+  return f->read(buffer, length);
+}
+
+// Функция обратного вызова для перемещения указателя в файле ZIP
+int32_t seekZIP(void *p, int32_t position, int iType) {
+  ZIPFILE *pzf = (ZIPFILE *)p;
+  fs::File *f = (File *)pzf->fHandle;
+  if (iType == SEEK_SET)
+    return f->seek(position);
+  else if (iType == SEEK_END) {
+    return f->seek(position + pzf->iSize); 
+  } else { // SEEK_CUR
+    long l = f->position();
+    return f->seek(l + position);
+  }
+}
+
+void closeZIP(void *p) {
+  ZIPFILE *pzf = (ZIPFILE *)p;
+  fs::File *f = (File *)pzf->fHandle;
+  if (f) f->close();
+}
+
+void file_unzip(char *archive_filename, char *destination) {
+  char dest_forder[160];
+  char src_filename[256];
+  char dst_filename[256];
+  unz_file_info fi;
+  uint32_t fileSize;
+  int result;
+  int rc;
+  // Буфер для извлечения данных
+  uint8_t buffer[512];
+  fs::File outFile;
+  fs::File zipFile;
+
+  // Проверка и подготовка данных
+  if(!Storage->exists(archive_filename)) {
+    terminal_println("Archive not exists");
+    return;
+  }
+  if(destination == 0) {
+    strcpy(dest_forder, terminal_current_path);
+  }
+  else {
+    strcpy(dest_forder, destination);
+  }
+  
+  // Распаковка
+  zipFile = Storage->open(archive_filename);
+  if(!zipFile) {
+    terminal_println("Unable to open archive file");
+    return;
+  }
+  zipFile.close();
+
+  zip = new UNZIP;
+  rc = zip->openZIP(archive_filename, openZIP, closeZIP, readZIP, seekZIP);
+  if (rc != UNZ_OK) {
+    terminal_println("Unable to open ZIP: %d");
+    zipFile.close();
+    delete zip;
+    return;
+  }
+    
+  // Перебираем файлы внутри архива
+  zip->gotoFirstFile();
+  do {
+    // Получаем информацию о текущем файле в архиве
+    zip->getFileInfo(&fi, src_filename, sizeof(src_filename), NULL, 0, NULL, NULL);
+    terminal_println(src_filename);
+    
+    // Создаем такой же файл в ФС
+    sprintf(dst_filename, "%s/%s", dest_forder, src_filename);
+    outFile = Storage->open(dst_filename, FILE_WRITE);
+    
+    if(outFile) {
+      uint32_t bytesLeft = fileSize;
+      while (bytesLeft > 0) {
+        int32_t toRead = min((uint32_t)sizeof(buffer), bytesLeft);
+        zip->readCurrentFile(buffer, toRead);
+        outFile.write(buffer, toRead);
+        bytesLeft -= toRead;
+      }
+      outFile.close();
+      terminal_println("Completed");
+    } else {
+      terminal_println("Unable to open file");
+    }
+  } while(zip->gotoNextFile() == UNZ_OK);
+    
+  delete zip;
+  // Обработка результата
+  if(result == 0) {
+    terminal_println("Success");
+  }
+  else {
+    terminal_println("Error occured");
+  }
+}
+
+#endif // IS_UNZIP_ENABLED
+
+void file_utf8_to_cp1251(char *from_filename, char *to_filename_arg) {
+  int byte;
+  int byte_out;
+  char buff[80];
+  char postfix[40];
+  char to_filename[160];
+  int offset;
+  fs::File file_from;
+  fs::File file_to;
+
+  if(!Storage) {
+    terminal_println("Storage not available");
+    return;
+  }
+
+  // Если исходный и конечный файл совпадают - кодируем через временный файл, добавляем постфикс
+  if(!to_filename_arg || strcmp(from_filename, to_filename_arg) == 0) {
+      strcpy(to_filename, from_filename);
+      random_hexstring(postfix, 8);
+      strcat(to_filename, postfix);
+  }
+  else {
+    strcpy(to_filename, to_filename_arg);
+  }
+
+  if(!Storage->exists(from_filename)) {
+    terminal_println("Source file not exists");
+    return;
+  }
+  file_from = Storage->open(from_filename);
+  if(!file_from) {
+    terminal_println("Unable to open source file");
+    return;
+  }
+
+  file_to = Storage->open(to_filename, FILE_WRITE);
+  if(!file_to) {
+    terminal_println("Unable to open destination file");
+    return;
+  }
+
+  offset = 0;
+  while(file_from.available()) {
+    byte = file_from.read();
+    buff[offset] = byte;
+    offset++;
+
+    if(utf8_is_double_byte(byte)) {
+      // Ещё байт
+      byte = file_from.read();
+      buff[offset] = byte;
+      offset++;
+    }
+    else if(utf8_is_triple_byte(byte)) {
+      // Ещё два байта
+      byte = file_from.read();
+      buff[offset] = byte;
+      offset++;
+      byte = file_from.read();
+      buff[offset] = byte;
+      offset++;
+    }
+    else if(utf8_is_quad_byte(byte)) {
+      // Ещё три байта
+      byte = file_from.read();
+      buff[offset] = byte;
+      offset++;
+      byte = file_from.read();
+      buff[offset] = byte;
+      offset++;
+      byte = file_from.read();
+      buff[offset] = byte;
+      offset++;
+    }
+
+    // Если буфер заполнен, или файл закончился
+    if(offset >= 70 || !file_from.available()) {
+      buff[offset] = 0;
+      utf8_to_cp1251(buff);
+      file_to.print(buff);
+      offset = 0;
+      buff[offset] = 0;
+    }
+  }
+  file_to.close();
+  file_from.close();
+
+  // Если исходный и конечный файл совпадают - кодировали через временный файл, переименовываем
+  if(!to_filename_arg || strcmp(from_filename, to_filename_arg) == 0) {
+    Storage->remove(from_filename);
+    Storage->rename(to_filename, from_filename);
+  }
+}
+
+void file_cp1251_to_utf8(char *from_filename, char *to_filename_arg) {
+  char in_buff[2];
+  char out_buff[3];
+  char to_filename[160];
+  char postfix[40];
+  fs::File file_from;
+  fs::File file_to;
+
+  in_buff[0] = 0;
+  in_buff[1] = 0;
+
+  if(!Storage) {
+    terminal_println("Storage not available");
+    return;
+  }
+
+  // Если исходный и конечный файл совпадают - кодируем через временный файл, добавляем постфикс
+  if(!to_filename_arg || strcmp(from_filename, to_filename_arg) == 0) {
+      strcpy(to_filename, from_filename);
+      random_hexstring(postfix, 8);
+      strcat(to_filename, postfix);
+  }
+  else {
+    strcpy(to_filename, to_filename_arg);
+  }
+
+  if(!Storage->exists(from_filename)) {
+    terminal_println("Source file not exists");
+    return;
+  }
+
+  file_from = Storage->open(from_filename);
+  file_from = Storage->open(from_filename);
+  if(!file_from) {
+    terminal_println("Unable to open source file");
+    return;
+  }
+
+  file_to = Storage->open(to_filename, FILE_WRITE);
+  if(!file_to) {
+    terminal_println("Unable to open destination file");
+    return;
+  }
+
+  while(file_from.available()) {
+    in_buff[0] = file_from.read();
+    cp1251_to_utf8(in_buff, out_buff);
+
+    if(strlen(out_buff) == 1) {
+      file_to.write(out_buff[0]);
+    }
+    else {
+      file_to.write(out_buff[0]);
+      file_to.write(out_buff[1]);
+    }
+  }
+  file_to.close();
+  file_from.close();
+
+  // Если исходный и конечный файл совпадают - кодировали через временный файл, переименовываем
+  if(!to_filename_arg || strcmp(from_filename, to_filename_arg) == 0) {
+    Storage->remove(from_filename);
+    Storage->rename(to_filename, from_filename);
   }
 }
 
@@ -39599,6 +39892,7 @@ int show_system_menu() {
     "Exit app",
     NULL
   };
+
   if(global_menu_visible_flag) {
     return 0;
   }
@@ -39606,7 +39900,7 @@ int show_system_menu() {
   if(global_touch_present_flag) {
     touchWaitRelease();
   }
-  selected = show_menu(tft.width() / 2, 16, tft.width() / 2, 2 + 24 * 6, items);
+  selected = show_menu(tft.width() / 2, 16, tft.width() / 2, 2 + 24 * get_list_length(items), items);
   if(selected == 0) {
     if(get_brightness() == 255) {
       set_brightness(32);
@@ -42168,7 +42462,7 @@ void setup() {
   esp_reset_reason_t reason;
 
   Serial.begin(115200);
-  Serial.println("CYD PDA by sau412");
+  Serial.println("ESP32 CYD PDA v1.9 by sau412");
   Serial.printf("Free heap line %d: %d, max alloc %d\n", __LINE__, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 
   // Output pins
@@ -42564,6 +42858,17 @@ void setup() {
     }
     if(read_key_value_from_file("/Settings/Alarm", "minute", buff)) {
       global_alarm_minute = strtol(buff, NULL, 10);
+    }
+
+    // Weather
+    if(read_key_value_from_file("/Settings/Weather", "temp_unit", buff)) {
+      global_temp_unit = strtol(buff, NULL, 10);
+    }
+    if(read_key_value_from_file("/Settings/Weather", "wind_unit", buff)) {
+      global_wind_unit = strtol(buff, NULL, 10);
+    }
+    if(read_key_value_from_file("/Settings/Weather", "pressure_unit", buff)) {
+      global_pressure_unit = strtol(buff, NULL, 10);
     }
 
     //Serial.printf("Free heap line %d: %d, max alloc %d\n", __LINE__, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
