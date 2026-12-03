@@ -290,10 +290,19 @@
 2026-11-30 Погода на ближайшее время
 2026-12-01 Погода на сейчас, по часам, по дням, настройки погоды; шахматы - последний ход; копирование и вставка в PIM приложениях
   chip8 регулировка скорости
+2026-12-02 chip8 оригинальный и современный режимы, показывать состояние silent mode в меню, терминал автодополнение по tab для команд,
+  терминал автодополнение по tab для имён файлов, музыка в файлах, тишина по сигналам пока играет музыка,
+  фавикон для веб-сервера
 
 - новый обзор(ы)
 
 Улучшения тут и там:
+- Поиск файлов по имени в файлах
+- Поиск файлов по содержимому в файлах
+- Таймер в фоне
+- Меню файлов: смена кодировки
+
+- Время будильника в одну строку, несколько будильников
 - Действия по расписанию, как крон (только как сообщать пользователю что CYD занят?)
 - В правое меню - быстрая заметка, быстрый рисунок, калькулятор (как сохранять экран?)
 - Терминал, команда для чтения рсс
@@ -304,13 +313,9 @@
 - Журнал активности? /Settings/Launcher - что запускалось, что делалось последним. Записывать при выходе
 - Оповещения
 - Совет от ИИ - экран История/продолжить - чем занимался в каких приложениях, как задачи
-- Поиск файлов по имени в файлах
-- Поиск файлов по содержимому в файлах
 - Просмотр fb2
 - Пропикать морзянкой выделение
 - Разделить Exit app в правом меню - выход в лаунчер, exit в левом - назад
-- Автодополнение в терминале по табу для команд
-- Автодополнение в терминале по табу для имён файлов
 - Changelog где-нибудь
 - Quick launch лаунчер
 - Ланучер-список
@@ -333,9 +338,8 @@
 - Мини-калькулятор в меню
 - Конвертер валют, единиц измерения
 - /Terminal/Aliases (а что это должно делать?)
-- passwd - установка и сброс пароля
+- passwd - установка и сброс пароля в терминале (нужен безопасный ввод пароля)
 - Генератор сигналов в фоне
-- Таймер в фоне
 - Дашборд валюты
 - Дашборд акции - финансовые данные https://www.valueray.com/api/v1/symbolData?symbol=AAPL
 - Дашборд криптовалюты
@@ -367,7 +371,7 @@
 - Убирать значки в лаунчере
 - Соединение через HTTP прокси
 - Вебсервер в фоне
-- Чат в фоне
+- Чат в фоне (оповещения от чата в фоне)
 - IRC в фоне
 - Удалённое управление через веб в фоне (передавать картинку на комп, касание с компа)
 - Переделать мп3-плеер в сторону мп3, а не просто пим (мп3 не выдаёт прерываний)
@@ -384,7 +388,6 @@
 - Не отжимать кнопку если увод касания меньше 100 мс
 - Использовать NVS для настроек, привязанных к устройству - инверсия, калибровка, предпочитаемое хранилище
 - Другое погодное апи или выбор из нескольких
-- В файлах слушать музыку
 - Заставка двойной маятник (сложно)
 - Многозадачность в консоли через FreeRTOS
 - Обновление по OTA
@@ -399,7 +402,6 @@
 - Категории для PIM
 - Заставка Boids
 - Заставка DLA
-- Rainbow lamp
 - Заставка снег
 - Заставка огонь
 - Заставка гравитация
@@ -453,7 +455,6 @@
 - beats ввод времени
 - drawTextBar где необходимо
 - Показывать размер файлов в ls (или ещё как)
-- Меню файлов: смена кодировки, хэш мд5, хэш сша256
 - Меню редактирования: сохранить, найти, найти далее, заменить
 - Меню н назад, арифметики, проичих игр: изменить уровень, рестарт (вообще необязательно)
 - Циклическое переключение дашбордов
@@ -463,10 +464,10 @@
 - Datamatrix
 - Распаковка zip (ошибка при линковке)
 - Распаковка gz
-- Веб-сервер: плеер музыки
-- Веб-сервер: читалка книг
 - Веб-сервер: контакты, расписание, заметки, и прочие PIM-приложения он-лайн
 - Веб-сервер: прокси
+- Веб-сервер: плеер музыки (почему-то скачивает 3 Мб файла и сбрасывает, но закачивает целиком если качать. Странное поведение)
+- Веб-сервер: читалка книг
 
 Буфер обмена
 - Буфер обмена
@@ -818,6 +819,18 @@ char backspace[] = {
   B00000000
 };
 
+char tab[] = {
+  8, 8,
+  B10100000,
+  B11111110,
+  B10100000,
+  B00000000,
+  B00000000,
+  B00000101,
+  B01111111,
+  B00000101
+};
+
 char change_keyboard[] = {
   8, 8,
   B01111110,
@@ -833,7 +846,7 @@ char change_keyboard[] = {
 // Клавиатуры
 char *keyboard_nocaps[] = {
   "`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", ":backspace:",
-  " ", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "-",
+  ":tab:", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "-",
   ":shift:", "a", "s", "d", "f", "g", "h", "j", "k", "l", ";", ":enter:",
   ":change:", "z", "x", "c", "v", "b", "n", "m", ",", ".", "/", " ",
   NULL
@@ -1134,6 +1147,8 @@ char current_app_title[80];
 char app_title_enabled = 0;
 long app_title_updated_millis = 0;
 char low_power_flag = 0;
+
+TaskHandle_t AudioTaskHandle = NULL;
 
 void launcher(char mode, char *io_buff);
 void calculator(char mode, char *io_buff);
@@ -2871,6 +2886,27 @@ void files(char mode, char *io_buff) {
               jpeg_show_image(buff, 0, 0, 1);
               touchWaitPress();
               touchWaitRelease();
+            }
+            else if(is_mp3_file(buff) || is_wav_file(buff)) {
+              if(AudioTaskHandle) {
+                drawError("Audio task busy");
+              }
+              else {
+                Serial.println("Creating task");
+                // Pin audio playback to Core 0
+                xTaskCreatePinnedToCore(
+                  music_play_task, // Task function
+                  "music_play_task",         // name of task 
+                  8192,            // Stack size of task
+                  buff,            // parameter
+                  1,               // priority
+                  &AudioTaskHandle,// Task handle
+                  0                // Core ID (0 or 1)
+                );
+                vTaskDelay(100 / portTICK_PERIOD_MS);
+                drawInfo("Press OK to stop");
+                global_music_enable_flag = 0;
+              }
             }
             else if(is_webp_file(buff)) {
               drawError("WEBP is not supported");
@@ -7088,7 +7124,9 @@ void terminal_input_string(char *input_buff) {
       }
       // Tab
       else if(byte == 0x09) {
-        // Ignored
+        // Autocomplete
+        terminal_autocomplete_string(buff, &cursor_offset);
+        offset = strlen(buff);
         clipboard_serial_cmd = 0;
       }
       else if(byte == 0x0B) {
@@ -7282,6 +7320,299 @@ void terminal_input_string(char *input_buff) {
   }
 }
 
+// Автодополнение
+void terminal_autocomplete_string(char *str, int *cursor_pos) {
+  char *autocomplete_commands[] = {
+    "help",
+    "reboot",
+    "exit",
+    "screen_gamma",
+    "millis",
+    "micros",
+    "uptime",
+    "date",
+    "utc",
+    "unixtime",
+    "ticks",
+    "beats",
+    "cal",
+    "settime",
+    "setdate",
+    "setdatetime",
+    "sun",
+    "moon",
+    "date_add",
+    "date_sub",
+    "interval",
+    "clear",
+    "reset",
+    "cursor",
+    "history",
+    "rpt",
+    "echo",
+    "cowsay",
+    "caesar",
+    "rot13",
+    "seq",
+    "lscpu",
+    "uname",
+    "lsmem",
+    "lsblk",
+    "colors",
+    "sleep",
+    "delay",
+    "serial",
+    "xmodem",
+    "matrix",
+    "random",
+    "uuidgen",
+    "ip2long",
+    "long2ip",
+    "bin",
+    "binoct",
+    "bindec",
+    "binhex",
+    "oct",
+    "octbin",
+    "octdec",
+    "octhex",
+    "dec",
+    "decbin",
+    "decoct",
+    "dechex",
+    "hex",
+    "hexbin",
+    "hexoct",
+    "hexdec",
+    "deg",
+    "degrad",
+    "deggrad",
+    "raddeg",
+    "radgrad",
+    "graddeg",
+    "gradrad",
+    "recpol",
+    "polrec",
+    "qth",
+    "bc",
+    "gcd",
+    "nod",
+    "lcm",
+    "nok",
+    "factorial",
+    "dividers",
+    "factorize",
+    "stat",
+    "det",
+    "reverse",
+    "digit_sum",
+    "bitset",
+    "bitget",
+    "bitclear",
+    "bittoggle",
+    "rol",
+    "ror",
+    "clz",
+    "ctz",
+    "popcount",
+    "parity",
+    "div",
+    "permutation",
+    "arrangement",
+    "combination",
+    "sin",
+    "cos",
+    "tan",
+    "asin",
+    "acos",
+    "atan",
+    "sqr",
+    "sqrt",
+    "exp",
+    "log",
+    "log10",
+    "log1p",
+    "log2",
+    "tgamma",
+    "lgamma",
+    "abs",
+    "sgn",
+    "floor",
+    "ceil",
+    "round",
+    "rnd",
+    "year",
+    "month",
+    "day",
+    "hour",
+    "minute",
+    "second",
+    "analog_read",
+    "digital_read",
+    "subnet",
+    "storage",
+    "df",
+    "format",
+    "erase",
+    "stack",
+    "push",
+    "pop",
+    "unshift",
+    "shift",
+    "cd",
+    "pwd",
+    "ls",
+    "du",
+    "mkdir",
+    "rmdir",
+    "dd",
+    "cp",
+    "mv",
+    "rm",
+    "find",
+    "file",
+    "cat",
+    "head",
+    "tail",
+    "more",
+    "grep",
+    "sort",
+    "uniq",
+    "view",
+    "hexview",
+    "append",
+    "edit",
+    "csv",
+    "hexdump",
+    "wc",
+    "crc",
+    "md5sum",
+    "sha256sum",
+    "brainfuck",
+    "basic",
+    "touch",
+    "ini",
+    "ffat_to_sd",
+    "sd_to_ffat",
+    "utf8_to_cp1251",
+    "cp1251_to_utf8",
+    "base16encode",
+    "base16decode",
+    "base32encode",
+    "base32decode",
+    "base64encode",
+    "base64decode",
+    "aes_encrypt",
+    "aes_decrypt",
+    "sizeof",
+    "i2c",
+    "pin_mode",
+    "digital_write",
+    "analog_write",
+    "beep",
+    "notone",
+    "tone",
+    "morse",
+    "ifconfig",
+    "ipconfig",
+    "hostname",
+    "ip",
+    "netmask",
+    "gateway",
+    "dns",
+    "rssi",
+    "host",
+    "arp",
+    "arpscan",
+    "ping",
+    "pingscan",
+    "tcpscan",
+    "tracert",
+    "telnet",
+    "telnets",
+    "wget",
+    "ipinfo",
+    "hamqsl",
+    "bitcoin",
+    "myextip",
+    "translate",
+    "weather",
+    "chat",
+    "ruf",
+    "iperf",
+    "finger",
+    "help",
+    "app",
+    NULL
+  };
+  int i;
+  char *cmd_start = NULL;
+  char *word_start = NULL;
+  char *best_match = NULL;
+  char is_cmd_flag = 1;
+  int variants_count = 0;
+  int word_len = 0;
+  char buff[160];
+  fs::File current_dir, file;
+
+  // Пропускаем пробелы в начале строки
+  cmd_start = str;
+  while(cmd_start[0] != 0 && cmd_start[0] == ' ') cmd_start++;
+  
+  // Находим начало слова
+  word_start = str + *cursor_pos;
+  while(word_start > cmd_start && word_start[0] != ' ') word_start--;
+  if(word_start[0] == ' ') word_start++;
+
+  // Находим конец команды
+  while(word_start[word_len] != 0 && word_start[word_len] != ' ') word_len++;
+
+  // Команда
+  if(word_start == cmd_start) {
+    // Ищем вариант
+    for(i = 0; autocomplete_commands[i] != 0; i++) {
+      if(memcmp(word_start, autocomplete_commands[i], word_len) == 0) {
+        //Serial.printf("Autocomplete match %s %s\n", word_start, autocomplete_commands[i]);
+        best_match = autocomplete_commands[i];
+        variants_count++;
+      }
+    }
+  }
+  // Файл
+  else {
+    // Начальную кавычку пропускаем, если есть
+    if(word_start[0] == '"') word_start++;
+
+    // Пока простейший вариант, из текущей папки
+    current_dir = Storage->open(terminal_current_path);
+    if(current_dir && current_dir.isDirectory()) {
+      while(file = current_dir.openNextFile()) {
+        if(memcmp(word_start, file.name(), word_len) == 0) {
+          strcpy(buff, file.name());
+          best_match = buff;
+          variants_count++;
+        }
+        file.close();
+      }
+    }
+  }
+  
+  // Если вариант единственный - подставляем
+  if(variants_count == 1) {
+    // Убрать старую команду
+    string_cut(word_start, 0, word_len);
+    // Добавить подходящую
+    string_paste(word_start, 0, best_match);
+    // Добавить пробел в конце
+    string_paste(word_start, strlen(best_match), " ");
+    // Смещение курсора
+    *cursor_pos = *cursor_pos - word_len + strlen(best_match) + 1;
+  }
+  else {
+    beep_if_enabled();
+  }
+}
+
 int terminal_input_char() {
   int button;
   char **keyboard_current;
@@ -7463,13 +7794,20 @@ int terminal_input_char() {
 
     button = touchCheckMatrix(indent_left, 200, tft.width() - indent_width, 120, keyboard_current, 12, 4);
     if(button != -1) {
+      // Backspace
       if(button == 11) {
         return 0x08;
       }
+      // Tab
+      else if(button == 12) {
+        return 0x09;
+      }
+      // Shift
       else if(button == 24) {
         terminal_keyboard_redraw_flag = 1;
         caps_flag = !caps_flag;
       }
+      // Switch keyboard
       else if(button == 36) {
         terminal_keyboard_redraw_flag = 1;
         symbol_flag = !symbol_flag;
@@ -7483,11 +7821,13 @@ int terminal_input_char() {
         }
       }
       else {
+        // Enter
         if(button == 35) {
           terminal_keyboard_redraw_flag = 1;
           caps_flag = 0;
           return '\n';
         }
+        // Всё остальное
         else {
           terminal_keyboard_redraw_flag = 1;
           caps_flag = 0;
@@ -12464,8 +12804,6 @@ void tunes(char mode, char *io_buff) {
 
 #define MUSIC_PATH "/Music"
 
-TaskHandle_t AudioTaskHandle = NULL;
-
 void music_action(int action_index, char *filename) {
   fs::File file;
   char buff[80];
@@ -13020,9 +13358,13 @@ void chip8_run(char *filename) {
   int width;
   int bytes_per_row;
   int delay_mcs = 100;
-
+  int px, py;
   char memory_bit;
   char sprite_bit;
+  char original_mode = 0;
+  char reset_flag = 1;
+  char wait_for_vblank = 0;
+
   // Keyboard
   char *keyboard[] = {
     "1", "2", "3", "C",
@@ -13051,7 +13393,12 @@ void chip8_run(char *filename) {
       0xF0, 0x80, 0xF0, 0x80, 0x80  //F
   };
   char menu_selected;
+  char *menu_original_mode_1 = "Original mode\t[X]";
+  char *menu_original_mode_0 = "Original mode\t[ ]";
+
   char *menu_items[] = {
+    "Reset",
+    menu_original_mode_0,
     "Faster",
     "Slower",
     "Exit",
@@ -13066,52 +13413,57 @@ void chip8_run(char *filename) {
     drawAppTitle(filename);
   }
 
-  // Загружаем ром
-  file = Storage->open(filename);
-  if(!file) {
-    drawError("Unable to open ROM");
-    return;
-  }
   // Резервируем память
   mem = (uint8_t *)malloc(4096 * sizeof(char));
   if(!mem) {
     drawError("Unable to reserve memory");
-    file.close();
     return;
   }
-  memset(mem, 0, 4096);
-  memset(videomem, 0, 256);
-  memset(videomem_prev, 0, 256);
-
-  // Загружаем шрифт
-  for(i = 0; i < 80; i++) {
-    mem[i + 0x50] = fontset[i];
-  }
-  // Загружаем ROM в память
-  for(i = 512; file.available(); i++) {
-    if(i >= 4096) break;
-    mem[i] = file.read();
-  }
-  file.close();
-
-  // Чистим регистры
-  for(i = 0; i < 16; i++) {
-    v[i] = 0;
-  }
-  dt = 0;
-  st = 0;
-  vi = 0;
-  pc = 512;
-
-  // Рисуем клавиатуру
-  drawButtonMatrix(0, tft.height() - 200, tft.width(), 200, keyboard, 4, 4);
-
-  // Рисуем экран
-  tft.fillRect(CHIP8_SCREEN_LEFT, CHIP8_SCREEN_TOP, CHIP8_WIDTH * CHIP8_SCREEN_SCALE, CHIP8_HEIGHT * CHIP8_SCREEN_SCALE, TFT_BLACK);
 
   // Рабочий цикл
   while(1) {
     delayMicroseconds(delay_mcs);
+
+    if(reset_flag) {
+      // Загружаем ром
+      file = Storage->open(filename);
+      if(!file) {
+        drawError("Unable to open ROM");
+        return;
+      }
+      memset(mem, 0, 4096);
+      memset(videomem, 0, 256);
+      memset(videomem_prev, 0, 256);
+
+      // Загружаем шрифт
+      for(i = 0; i < 80; i++) {
+        mem[i + 0x50] = fontset[i];
+      }
+      // Загружаем ROM в память
+      for(i = 512; file.available(); i++) {
+        if(i >= 4096) break;
+        mem[i] = file.read();
+      }
+      file.close();
+
+      // Чистим регистры
+      for(i = 0; i < 16; i++) {
+        v[i] = 0;
+      }
+      dt = 0;
+      st = 0;
+      vi = 0;
+      pc = 512;
+
+      // Рисуем клавиатуру
+      drawButtonMatrix(0, tft.height() - 200, tft.width(), 200, keyboard, 4, 4);
+
+      // Рисуем экран
+      tft.fillRect(CHIP8_SCREEN_LEFT, CHIP8_SCREEN_TOP, CHIP8_WIDTH * CHIP8_SCREEN_SCALE, CHIP8_HEIGHT * CHIP8_SCREEN_SCALE, TFT_BLACK);
+
+      reset_flag = 0;
+    }
+
     // pc loop
     if(pc >= 4096) pc = 0;
     // stack pointer loop
@@ -13131,33 +13483,43 @@ void chip8_run(char *filename) {
     }
 
     // Отобразить экран
-    if(screen_changed && millis() - cycle_millis > 1000 / 60) {
+    if(millis() - cycle_millis > 1000 / 60) {
       //Serial.printf("pc = %d, %1X %1X %1X %1X, sp = %d\n", pc, (int)ia, (int)ib, (int)ic, (int)id, sp);
 
       cycle_millis = millis();
-      for(y = 0; y < CHIP8_HEIGHT; y++) {
-        for(x = 0; x < CHIP8_WIDTH; x++) {
-          byte_offset = (x + y * CHIP8_WIDTH) / 8;
-          // Если байт не менялся - пропускаем
-          if(videomem_prev[byte_offset] == videomem[byte_offset]) {
-            x += 7;
-            continue;
-          }
-          bit_offset = x % 8;
-          // Если бит не менялся - пропускаем
-          if((videomem[byte_offset] & (0x80 >> bit_offset)) == (videomem_prev[byte_offset] & (0x80 >> bit_offset))) {
-            continue;
-          }
-          if(videomem[byte_offset] & (0x80 >> bit_offset)) {
-            tft.fillRect(CHIP8_SCREEN_LEFT + x * CHIP8_SCREEN_SCALE, CHIP8_SCREEN_TOP + y * CHIP8_SCREEN_SCALE, CHIP8_SCREEN_SCALE, CHIP8_SCREEN_SCALE, TFT_GREEN);
-          }
-          else {
-            tft.fillRect(CHIP8_SCREEN_LEFT + x * CHIP8_SCREEN_SCALE, CHIP8_SCREEN_TOP + y * CHIP8_SCREEN_SCALE, CHIP8_SCREEN_SCALE, CHIP8_SCREEN_SCALE, TFT_BLACK);
+      if(screen_changed) {
+        for(y = 0; y < CHIP8_HEIGHT; y++) {
+          for(x = 0; x < CHIP8_WIDTH; x++) {
+            byte_offset = (x + y * CHIP8_WIDTH) / 8;
+            // Если байт не менялся - пропускаем
+            if(videomem_prev[byte_offset] == videomem[byte_offset]) {
+              x += 7;
+              continue;
+            }
+            bit_offset = x % 8;
+            // Если бит не менялся - пропускаем
+            if((videomem[byte_offset] & (0x80 >> bit_offset)) == (videomem_prev[byte_offset] & (0x80 >> bit_offset))) {
+              continue;
+            }
+            if(videomem[byte_offset] & (0x80 >> bit_offset)) {
+              tft.fillRect(CHIP8_SCREEN_LEFT + x * CHIP8_SCREEN_SCALE, CHIP8_SCREEN_TOP + y * CHIP8_SCREEN_SCALE, CHIP8_SCREEN_SCALE, CHIP8_SCREEN_SCALE, TFT_GREEN);
+            }
+            else {
+              tft.fillRect(CHIP8_SCREEN_LEFT + x * CHIP8_SCREEN_SCALE, CHIP8_SCREEN_TOP + y * CHIP8_SCREEN_SCALE, CHIP8_SCREEN_SCALE, CHIP8_SCREEN_SCALE, TFT_BLACK);
+            }
           }
         }
       }
+
+      if(wait_for_vblank) {
+        wait_for_vblank = 0;
+        pc += 2;
+      }
       memcpy(videomem_prev, videomem, 256);
       screen_changed = 0;
+    }
+    else if(wait_for_vblank) {
+      continue;
     }
 
     // Считать нажатую кнопку (если есть)
@@ -13166,15 +13528,27 @@ void chip8_run(char *filename) {
       touchCheckNowait();
 
       if(touchIsMenuTap()) {
+        if(original_mode) {
+          menu_items[1] = menu_original_mode_1;
+        }
+        else {
+          menu_items[1] = menu_original_mode_0;
+        }
         menu_selected = show_menu(0, 16, tft.width() / 2, 2 + 24 * get_list_length(menu_items), menu_items);
         if(menu_selected != -1) {
           if(menu_selected == 0) {
-            delay_mcs /= 1.5;
+            reset_flag = 1;
           }
           if(menu_selected == 1) {
-            delay_mcs *= 1.5;
+            original_mode = original_mode ? 0 : 1;
           }
           if(menu_selected == 2) {
+            delay_mcs /= 1.5;
+          }
+          if(menu_selected == 3) {
+            delay_mcs *= 1.5;
+          }
+          if(menu_selected == 4) {
             global_exit_flag = 1;
           }
         }
@@ -13290,19 +13664,19 @@ void chip8_run(char *filename) {
     // 8XY1	Vx |= Vy
     else if(ia == 0x8 && id == 0x1) {
       v[ib] |= v[ic];
-      v[15] = 0;
+      if(original_mode) v[15] = 0;
       pc += 2;
     }
     // 8XY2	Vx &= Vy
     else if(ia == 0x8 && id == 0x2) {
       v[ib] &= v[ic];
-      v[15] = 0;
+      if(original_mode) v[15] = 0;
       pc += 2;
     }
     // 8XY3[a]	Vx ^= Vy
     else if(ia == 0x8 && id == 0x3) {
       v[ib] ^= v[ic];
-      v[15] = 0;
+      if(original_mode) v[15] = 0;
       pc += 2;
     }
     // 8XY4	Vx += Vy
@@ -13327,10 +13701,11 @@ void chip8_run(char *filename) {
     }
     // 8XY6[a]	Vx >>= 1
     else if(ia == 0x8 && id == 0x6) {
-      v[ib] = v[ic];
-      carry = v[ib] & 0x1 ? 1 : 0;
-      v[15] = carry;
-      v[ib] = v[ib] >> 1;
+      uint8_t value = original_mode ? v[ic] : v[ib];
+      uint8_t flag = value & 1;
+
+      v[ib] = value >> 1;
+      v[15] = flag;
       pc += 2;
     }
     // 8XY7[a]	Vx = Vy - Vx
@@ -13345,10 +13720,11 @@ void chip8_run(char *filename) {
     }
     // 8XYE[a]	Vx <<= 1
     else if(ia == 0x8 && id == 0xE) {
-      v[ib] = v[ic];
-      carry = v[ib] & B10000000 ? 1 : 0;
-      v[15] = carry;
-      v[ib] = v[ib] << 1;
+      uint8_t value = original_mode ? v[ic] : v[ib];
+      uint8_t flag = (value >> 7) & 1;
+
+      v[ib] = value << 1;
+      v[15] = flag;
       pc += 2;
     }
 
@@ -13366,7 +13742,12 @@ void chip8_run(char *filename) {
 
     // BNNN	PC = V0 + NNN
     else if(ia == 0xB) {
-      pc = v[0] + (ib << 8) + (ic << 4) + id;
+      if(original_mode) {
+        pc = ((ib << 8) + (ic << 4) + id) + v[0];
+      }
+      else {
+        pc = ((ib << 8) + (ic << 4) + id) + v[ib];
+      }
     }
 
     // CXNN	Vx = rand() & NN
@@ -13383,19 +13764,43 @@ void chip8_run(char *filename) {
       width = id ? 8 : 16;
       bytes_per_row = width / 8;
 
+      int start_x = v[ib] & 0x3F;
+      int start_y = v[ic] & 0x1F;
+
       for(y = 0; y < height; y++) {
         for(x = 0; x < width; x++) {
-          byte_offset = ((x + (int)v[ib]) % 64 + ((y + (int)v[ic]) % 32) * CHIP8_WIDTH) / 8;
-          bit_offset = ((x + (int)v[ib]) % 64 + ((y + (int)v[ic]) % 32) * CHIP8_WIDTH) % 8;
-          memory_bit = videomem[byte_offset] & 0x80 >> bit_offset;
+          px = start_x + x;
+          py = start_y + y;
+
+          if(original_mode) {
+            // Original: clip pixels outside display
+            if(px >= CHIP8_WIDTH || py >= CHIP8_HEIGHT) continue;
+          }
+          else {
+            // Modern: wrap around display
+            px %= CHIP8_WIDTH;
+            py %= CHIP8_HEIGHT;
+          }
+
+          byte_offset = px / 8 + py * CHIP8_WIDTH / 8;
+          bit_offset = px % 8;
+
+          memory_bit = videomem[byte_offset] & (0x80 >> bit_offset);
           sprite_bit = mem[(vi + y * bytes_per_row + x / 8) % 4096] & (0x80 >> (x % 8));
+
           if(memory_bit && sprite_bit) {
             v[15] = 1;
           }
-          videomem[byte_offset] ^= sprite_bit ? 0x80 >> bit_offset : 0;
+
+          videomem[byte_offset] ^= sprite_bit ? (0x80 >> bit_offset) : 0;
         }
       }
-      pc += 2;
+      if(original_mode) {
+        wait_for_vblank = 1;
+      }
+      else {
+        pc += 2;
+      }
       screen_changed = 1;
     }
 
@@ -13459,6 +13864,7 @@ void chip8_run(char *filename) {
       for(i = 0; i <= ib; i++) {
         mem[(vi + i) % 4096] = v[i];
       }
+      if(original_mode) vi += ib + 1;
       pc += 2;
     }
     // FX65	reg_load(Vx, &I)
@@ -13466,6 +13872,7 @@ void chip8_run(char *filename) {
       for(i = 0; i <= ib; i++) {
         v[i] = mem[(vi + i) % 4096];
       }
+      if(original_mode) vi += ib + 1;
       pc += 2;
     }
     else {
@@ -24094,6 +24501,7 @@ void http_file_access(char mode, char *io_buff) {
   httpServer = new WebServer(80);
   httpServer->begin();
   httpServer->on("/", http_file_access_handle);
+  httpServer->on("/favicon.ico", http_favicon);
   httpServer->on("/status", http_status_page);
   httpServer->on("/backup_and_restore", http_file_backup_and_restore_handle);
   httpServer->on("/backup", http_fs_backup_handle);
@@ -24163,7 +24571,32 @@ void http_status_page() {
     millis() / 1000
   );
   httpServer->send(200, "text/html", contents);
+}
 
+void http_favicon() {
+  const char png_contents[200] = {
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10,
+    0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0xF3, 0xFF, 0x61, 0x00, 0x00, 0x00,
+    0x73, 0x49, 0x44, 0x41, 0x54, 0x38, 0x4F, 0xB5, 0x90, 0x51, 0x0E, 0x80,
+    0x20, 0x0C, 0x43, 0xB7, 0x0B, 0x7A, 0x58, 0x2E, 0x38, 0x53, 0x48, 0xCD,
+    0x1C, 0x83, 0x28, 0xE2, 0xFB, 0xB1, 0x36, 0xE5, 0x45, 0x51, 0x2B, 0x62,
+    0xF2, 0x01, 0xA5, 0x40, 0x0F, 0x56, 0x22, 0x56, 0xDA, 0x3B, 0x9E, 0x80,
+    0x39, 0x6E, 0x40, 0x15, 0xF8, 0x31, 0x19, 0x09, 0xBA, 0xEE, 0x37, 0x01,
+    0x88, 0x07, 0x5F, 0x0B, 0x40, 0x76, 0xC8, 0xE7, 0xE9, 0x25, 0x32, 0x93,
+    0xB8, 0x01, 0x97, 0x60, 0x95, 0x3D, 0x82, 0xF4, 0xD3, 0x92, 0x0E, 0xC4,
+    0x5F, 0xEB, 0x2E, 0x91, 0xF9, 0x71, 0xB7, 0x4D, 0x40, 0xE2, 0xC0, 0x67,
+    0xBF, 0x03, 0x37, 0x01, 0xC7, 0x64, 0x24, 0xE8, 0xBA, 0x99, 0x80, 0xC4,
+    0x43, 0x3E, 0x57, 0x41, 0xAB, 0xD6, 0x38, 0x01, 0x20, 0xC8, 0x97, 0x11,
+    0xBC, 0xB4, 0xEF, 0xE0, 0x00, 0x00, 0x00, 0x10, 0x64, 0x65, 0x42, 0x47,
+    0x30, 0x31, 0x42, 0x33, 0x35, 0x42, 0x39, 0x33, 0x45, 0x45, 0x31, 0x31,
+    0x45, 0x32, 0x39, 0x30, 0x61, 0x32, 0x5B, 0x25, 0x00, 0x00, 0x00, 0x00,
+    0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82
+  };
+
+  httpServer->setContentLength(200);
+  httpServer->send(200, "image/png", "");
+  httpServer->sendContent((const char*)png_contents, 200);
 }
 
 void http_fs_backup_handle() {
@@ -37706,11 +38139,19 @@ char is_webp_file(char *filename) {
   file = Storage->open(filename);
   // Минимальный размер 47 байт
   if(file.size() < 47) result = 0;
-  // Файл начинается буквами BM
+  // Файл начинается буквами RIFF
   if(file.read() != 'R') result = 0;
   if(file.read() != 'I') result = 0;
   if(file.read() != 'F') result = 0;
   if(file.read() != 'F') result = 0;
+  file.read();
+  file.read();
+  file.read();
+  file.read();
+  if(file.read() != 'W') result = 0;
+  if(file.read() != 'E') result = 0;
+  if(file.read() != 'B') result = 0;
+  if(file.read() != 'P') result = 0;
   file.close();
   return result;
 }
@@ -37744,6 +38185,14 @@ char is_wav_file(char *filename) {
   if(file.read() != 'I') result = 0;
   if(file.read() != 'F') result = 0;
   if(file.read() != 'F') result = 0;
+  file.read();
+  file.read();
+  file.read();
+  file.read();
+  if(file.read() != 'W') result = 0;
+  if(file.read() != 'A') result = 0;
+  if(file.read() != 'V') result = 0;
+  if(file.read() != 'E') result = 0;
   file.close();
   return result;
 }
@@ -39588,6 +40037,9 @@ void drawButtonMatrix(int left_x, int top_y, int width, int height, char **str, 
           else if(!strcmp(str[x + y * cols], ":shift:")) {
             image_from_bits(left_x + x * width / cols + 6, top_y + (y + 0.5) * height / rows - 4, shift, color_scheme_button_fg, color_scheme_button_bg);
           }
+          else if(!strcmp(str[x + y * cols], ":tab:")) {
+            image_from_bits(left_x + x * width / cols + 6, top_y + (y + 0.5) * height / rows - 4, tab, color_scheme_button_fg, color_scheme_button_bg);
+          }
           else if(!strcmp(str[x + y * cols], ":change:")) {
             image_from_bits(left_x + x * width / cols + 6, top_y + (y + 0.5) * height / rows - 4, change_keyboard, color_scheme_button_fg, color_scheme_button_bg);
           }
@@ -39669,6 +40121,9 @@ int touchCheckMatrix(int left_x, int top_y, int width, int height, char **str, i
                 }
                 else if(!strcmp(str[x + y * cols], ":shift:")) {
                   image_from_bits(left_x + x * width / cols + 6, top_y + (y + 0.5) * height / rows - 4, shift, fg_color, bg_color);
+                }
+                else if(!strcmp(str[x + y * cols], ":tab:")) {
+                  image_from_bits(left_x + x * width / cols + 6, top_y + (y + 0.5) * height / rows - 4, tab, fg_color, bg_color);
                 }
                 else if(!strcmp(str[x + y * cols], ":change:")) {
                   image_from_bits(left_x + x * width / cols + 6, top_y + (y + 0.5) * height / rows - 4, change_keyboard, fg_color, bg_color);
@@ -39883,11 +40338,13 @@ int touchCheckList(int left_x, int top_y, int width, int height, char **str, int
 // Показать системное меню
 int show_system_menu() {
   int selected;
-  char *items[] = {
+  char *silent_mode_on = "Silent mode\t[X]";
+  char *silent_mode_off = "Silent mode\t[ ]";
+  char *menu_items[] = {
     "Brightness",
     "Inversion",
     "Rotation",
-    "Silent mode",
+    silent_mode_off,
     "Lock screen",
     "Exit app",
     NULL
@@ -39900,7 +40357,10 @@ int show_system_menu() {
   if(global_touch_present_flag) {
     touchWaitRelease();
   }
-  selected = show_menu(tft.width() / 2, 16, tft.width() / 2, 2 + 24 * get_list_length(items), items);
+  if(global_silent_mode) {
+    menu_items[3] = silent_mode_on;
+  }
+  selected = show_menu(tft.width() / 2, 16, tft.width() / 2, 2 + 24 * get_list_length(menu_items), menu_items);
   if(selected == 0) {
     if(get_brightness() == 255) {
       set_brightness(32);
@@ -41357,7 +41817,7 @@ void beep_morse_perform(char c) {
 }
 
 void beep_morse_if_enabled(char *str) {
-  if(global_is_beep_enabled && !global_silent_mode) {
+  if(global_is_beep_enabled && !global_silent_mode && (AudioTaskHandle == NULL || global_beeper_pin != global_music_pin)) {
     beep_morse(str);
   }
 }
@@ -41376,14 +41836,14 @@ void beep_morse(char *str) {
 }
 
 void beep_if_enabled() {
-  if(global_is_beep_enabled && !global_silent_mode) {
+  if(global_is_beep_enabled && !global_silent_mode && (AudioTaskHandle == NULL || global_beeper_pin != global_music_pin)) {
     //Serial.printf("beep global_beeper_pin %d\n", global_beeper_pin);
     tone(global_beeper_pin, 1000, 100);
   }
 }
 
 void beep_tap_if_enabled() {
-  if(global_is_beep_tap_enabled && !global_silent_mode) {
+  if(global_is_beep_tap_enabled && !global_silent_mode && (AudioTaskHandle == NULL || global_beeper_pin != global_music_pin)) {
     tone(global_beeper_pin, 8000, 12);
   }
 }
@@ -41392,16 +41852,17 @@ char *hour_to_string[] = {
   "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11",
   "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", 
 };
+
 void beep_hour() {
   if(global_is_beep_hour_enabled && !global_silent_mode) {
-    beep_morse(hour_to_string[global_hours]);
+    beep_morse_if_enabled(hour_to_string[global_hours]);
     //beep_morse("H");
   }
 }
 
 void beep_quarter() {
   if(global_is_beep_quarter_enabled && !global_silent_mode) {
-    beep_morse("Q");
+    beep_morse_if_enabled("Q");
   }
 }
 
