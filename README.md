@@ -82,6 +82,7 @@ Check instructions at https://randomnerdtutorials.com/cheap-yellow-display-esp32
 * Settings app
 * Signal generator
 * L system fractal generator - see https://en.wikipedia.org/wiki/L-system for details
+* Graphs
 
 ## PIM apps
 * Calculator
@@ -132,7 +133,7 @@ Check instructions at https://randomnerdtutorials.com/cheap-yellow-display-esp32
 * HF Propagation - HF propagation from hamqsl.com
 * Intervals - time from and to events, like birthdays or new year
 * Morse News - beep news titles with morse each five minutes
-
+* 
 ## Screensavers
 * Stars
 * Color squares
@@ -143,6 +144,12 @@ Check instructions at https://randomnerdtutorials.com/cheap-yellow-display-esp32
 * Mood Lamp
 * Through the Universe
 * Gas
+* Defrag
+* Julia set
+* Rule 30
+* Voronoi diagrams
+* Spirograph
+* Photostand
 
 ## Wi-Fi
 * Wi-Fi connection
