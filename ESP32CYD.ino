@@ -293,6 +293,13 @@
 2026-12-02 chip8 оригинальный и современный режимы, показывать состояние silent mode в меню, терминал автодополнение по tab для команд,
   терминал автодополнение по tab для имён файлов, музыка в файлах, тишина по сигналам пока играет музыка,
   фавикон для веб-сервера
+2026-12-04 Смена цветов фавикона
+2026-12-07 Chip-8 пара мелких исправлений
+2026-12-08 TOTP не показывать коды без времени
+2026-12-09 Больше именованных констант, меньше использование стека в terminal, basic, launcher;
+  проблема с памятью в basic (слишком длинные строки вызывали падение при использовании goto),
+  тетрис управление через последовательный порт, змейка управление через последовательный порт,
+  сокобан управление через последовательный порт
 
 - новый обзор(ы)
 
@@ -302,6 +309,11 @@
 - Таймер в фоне
 - Меню файлов: смена кодировки
 
+- Tony: морской бой
+- Tony: добавить оранжевый в рисование (как?)
+- Tony: скачивать какие-нибудь книги
+- Tony: приложение или лог с последними изменениями
+- Tony: заставка летающая надпись
 - Время будильника в одну строку, несколько будильников
 - Действия по расписанию, как крон (только как сообщать пользователю что CYD занят?)
 - В правое меню - быстрая заметка, быстрый рисунок, калькулятор (как сохранять экран?)
@@ -665,6 +677,8 @@ XPT2046_Bitbang touchscreen(XPT2046_MOSI, XPT2046_MISO, XPT2046_CLK, XPT2046_CS)
 
 #define EDIT_FILE_LENGTH_MAX 8192
 
+#define PATH_MAX_LEN 160
+
 // Буфер обмена
 char *clipboard = NULL;
 
@@ -687,7 +701,9 @@ char *terminal_attributes = terminal_primary_attributes;
 
 // Буфер для запросов и ответов терминала (запрос размера, курсор)
 char terminal_output[80];
-char terminal_current_path[160] = "/";
+
+// Текущий путь терминала
+char terminal_current_path[PATH_MAX_LEN] = "/";
 
 #define ATTRIBUTE_BOLD 1
 #define ATTRIBUTE_UNDERLINED 2
@@ -853,7 +869,7 @@ char *keyboard_nocaps[] = {
 };
 char *keyboard_caps[] = {
   "~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", ":backspace:",
-  " ", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "_",
+  ":tab:", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "_",
   ":shift:", "A", "S", "D", "F", "G", "H", "J", "K", "L", ":", ":enter:",
   ":change:", "Z", "X", "C", "V", "B", "N", "M", "<", ">", "?", " ",
   NULL
@@ -1360,8 +1376,8 @@ void launcher(char mode, char *io_buff) {
   int row, col;
   int i;
   int app_index;
-  char app_name[80];
-  char app_icon[130]; // 128 байт цветной спрайт, 2 байта размер
+  char *app_name = NULL;
+  char *app_icon = NULL; 
   int apps_max = 0;
   
   if(mode == APP_MODE_RETURN_NAME) {
@@ -1376,6 +1392,9 @@ void launcher(char mode, char *io_buff) {
     memcpy(io_buff, app_my_icon, 130);
     return;
   }
+
+  app_name = (char *)malloc(80 * sizeof(char));
+  app_icon = (char *)malloc(130 * sizeof(char)); // 128 байт цветной спрайт, 2 байта размер
 
   clearScreen();
   drawAppTitle("Launcher");
@@ -1478,6 +1497,8 @@ void launcher(char mode, char *io_buff) {
       drawAppTitle("Exit");
       touchWaitRelease();
       touchExitActionReset();
+      free(app_name);
+      free(app_icon);
       return;
     }
     touchWaitRelease();
@@ -3002,7 +3023,7 @@ void files(char mode, char *io_buff) {
         strcpy(user_input, "");
         if(drawPrompt("Enter destination path", user_input) == 0) {
           if(strlen(user_input) != 0) {
-            char buff3[160];
+            char buff3[PATH_MAX_LEN];
             cp1251_to_utf8(user_input, buff);
             strcpy(user_input, buff);
             terminal_get_file_path_with_current_path((char *)file.name(), buff);
@@ -3042,7 +3063,7 @@ void files(char mode, char *io_buff) {
         strcpy(user_input, "");
         if(drawPrompt("Enter destination path", user_input) == 0) {
           if(strlen(user_input) != 0) {
-            char buff3[160];
+            char buff3[PATH_MAX_LEN];
             cp1251_to_utf8(user_input, buff);
             strcpy(user_input, buff);
             terminal_get_file_path_with_current_path((char *)file.name(), buff);
@@ -4750,7 +4771,7 @@ void terminal_execute_single(char *str) {
       terminal_println("Usage: cp {from_path} {to_path}");
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -4778,7 +4799,7 @@ void terminal_execute_single(char *str) {
       terminal_println("Usage: mv {from_path} {to_path}");
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5096,7 +5117,7 @@ void terminal_execute_single(char *str) {
         FFat.begin(IS_FORMAT_FFAT_IF_FAILED);
       }
 
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5119,7 +5140,7 @@ void terminal_execute_single(char *str) {
         FFat.begin(IS_FORMAT_FFAT_IF_FAILED);
       }
 
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5144,7 +5165,7 @@ void terminal_execute_single(char *str) {
       file_utf8_to_cp1251(buff, buff);
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5165,7 +5186,7 @@ void terminal_execute_single(char *str) {
       file_cp1251_to_utf8(buff, buff);
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5186,7 +5207,7 @@ void terminal_execute_single(char *str) {
       file_base16_encode(buff, NULL);
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5207,7 +5228,7 @@ void terminal_execute_single(char *str) {
       file_base16_decode(buff, NULL);
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5228,7 +5249,7 @@ void terminal_execute_single(char *str) {
       file_base32_encode(buff, NULL);
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5249,7 +5270,7 @@ void terminal_execute_single(char *str) {
       file_base32_decode(buff, NULL);
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5270,7 +5291,7 @@ void terminal_execute_single(char *str) {
       file_base64_encode(buff, NULL);
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5291,7 +5312,7 @@ void terminal_execute_single(char *str) {
       file_base64_decode(buff, NULL);
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[1], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5312,7 +5333,7 @@ void terminal_execute_single(char *str) {
       file_aes_encrypt(cmdline_params[1], buff, NULL);
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[2], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5333,7 +5354,7 @@ void terminal_execute_single(char *str) {
       file_aes_decrypt(cmdline_params[1], buff, NULL);
     }
     else {
-      char buff3[160];
+      char buff3[PATH_MAX_LEN];
       cp1251_to_utf8(cmdline_params[2], buff);
       strcpy(buff2, buff);
       terminal_get_file_path_with_current_path(buff2, buff);
@@ -5963,8 +5984,6 @@ void terminal_execute_single(char *str) {
 
 // Получить полный путь к файлу
 void terminal_get_file_path_with_current_path(char *filename, char *full_path) {
-  //char buff[160];
-
   // Если путь начинается с /, то текущий путь не учитывается
   if(filename[0] == '/') {
     strcpy(full_path, filename);
@@ -5989,7 +6008,7 @@ void terminal_cd_root() {
 
 // Список папок через /
 void terminal_cd(char *next_path, char suppress_output) {
-  char buff[160];
+  char buff[PATH_MAX_LEN];
   int i;
   int read, write;
 
@@ -6073,8 +6092,8 @@ void terminal_cd(char *next_path, char suppress_output) {
 
 int terminal_ls(int arg_count, char *cmdline_params[]) {
   int i1;
-  char buff[160];
-  char buff2[160];
+  char buff[PATH_MAX_LEN];
+  char buff2[PATH_MAX_LEN];
   fs::File current_dir, file;
 
   if(arg_count != 2) {
@@ -6116,8 +6135,8 @@ int terminal_ls(int arg_count, char *cmdline_params[]) {
 }
 
 int terminal_du(int arg_count, char *cmdline_params[]) {
-  char buff[160];
-  char buff2[160];
+  char buff[PATH_MAX_LEN];
+  char buff2[PATH_MAX_LEN];
   long long ll;
 
   cp1251_to_utf8(cmdline_params[1], buff);
@@ -6205,8 +6224,8 @@ void terminal_find_recursive(char *path, char *pattern) {
 }
 
 int terminal_file(int arg_count, char *cmdline_params[]) {
-  char buff[160];
-  char buff2[160];
+  char buff[PATH_MAX_LEN];
+  char buff2[PATH_MAX_LEN];
   if(!Storage) {
     terminal_println("No storage");
   }
@@ -7552,7 +7571,7 @@ void terminal_autocomplete_string(char *str, int *cursor_pos) {
   char is_cmd_flag = 1;
   int variants_count = 0;
   int word_len = 0;
-  char buff[160];
+  char buff[PATH_MAX_LEN];
   fs::File current_dir, file;
 
   // Пропускаем пробелы в начале строки
@@ -8105,7 +8124,7 @@ void terminal_stack_unshift(char *str) {
 
 int terminal_cowsay(int arg_count, char *cmdline_params[]) {
   int i;
-  char buff[160];
+  char buff[TERMINAL_INPUT_MAX];
   strcpy(buff, "");
   for(i = 1; i < arg_count; i++) {
     if(i > 1) strcat(buff, " ");
@@ -8506,7 +8525,7 @@ int terminal_serial(int arg_count, char **args) {
 
 int terminal_xmodem(int arg_count, char **args) {
   long speed = 115200;
-  char filename[160];
+  char filename[PATH_MAX_LEN];
   char buff[160];
   char break_flag = 0;
   char send_flag = 1;
@@ -9311,8 +9330,8 @@ void terminal_dd(int arg_count, char **cmdline_params) {
   int skip = 0;
   int byte;
   enum direction {DIRECTION_TERMINAL, DIRECTION_ZERO, DIRECTION_RANDOM, DIRECTION_FILE} source_type, dest_type;
-  char source_file_name[160];
-  char dest_file_name[160];
+  char source_file_name[PATH_MAX_LEN];
+  char dest_file_name[PATH_MAX_LEN];
   char buff[160];
   char append_flag = 0;
   char finish_flag = 0;
@@ -11248,7 +11267,7 @@ int basic_stack_pointer = 0;
 void terminal_basic(char *filename) {
   int i;
   char cont_flag = 1;
-  char str[80];
+  char *str;
   fs::File file;
 
   terminal_send_mouse = 0;
@@ -11256,6 +11275,8 @@ void terminal_basic(char *filename) {
   basic_stack = (long*)malloc(BASIC_STACK_LEN * sizeof(long));
   basic_vars = (double*)malloc(BASIC_VARS_COUNT * sizeof(double));
   basic_var_names = (char**)malloc(BASIC_VARS_COUNT * sizeof(char *));
+  str = (char *)malloc(320 * sizeof(char));
+
   for(i = 0; i < BASIC_VARS_COUNT; i++) {
     basic_vars[i] = 0;
     basic_var_names[i] = NULL;
@@ -11278,6 +11299,7 @@ void terminal_basic(char *filename) {
       free(basic_var_names[i]);
     }
   }
+  free(str);
   free(basic_var_names);
   free(basic_vars);
   free(basic_stack);
@@ -11406,10 +11428,11 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
   int expr_offset;
   char error_flag;
   char is_true;
-  char buff[80];
+  char *buff = NULL;
   double val = 0, left = 0, right = 0;
 
-  //Serial.printf("%s\n", str);
+  Serial.println(str); Serial.println(__LINE__); Serial.flush();
+  
   basic_parse_cmdline(str, &arg_count, cmdline_params);
   if(arg_count == 0) {
     // Пустая строка - ничего не делаем
@@ -11458,6 +11481,7 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
 
     index = basic_get_variable_index(cmdline_params[1]);
     if(index >= 0) {
+      buff = (char *)malloc(320 * sizeof(char));
       buff[0] = 0;
       for(i = 3; i < arg_count; i++) {
         if(strcmp(buff, "")) {
@@ -11468,6 +11492,7 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
       expr_offset = 0;
       error_flag = 0;
       basic_vars[index] = parse_expression(buff, basic_get_variable_by_name, &error_flag, &expr_offset);
+      free(buff);
     }
     else {
       terminal_println("Out of variable memory");
@@ -11502,11 +11527,13 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
         terminal_print(cmdline_params[i]);
       }
       else {
+        buff = (char *)malloc(320 * sizeof(char));
         expr_offset = 0;
         error_flag = 0;
         val = parse_expression(cmdline_params[i], basic_get_variable_by_name, &error_flag, &expr_offset);
         sprintf(buff, "%g", val);
         terminal_print(buff);
+        free(buff);
       }
     }
     terminal_println("");
@@ -11524,12 +11551,14 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
         terminal_print(cmdline_params[i]);
       }
       else {
+        buff = (char *)malloc(320 * sizeof(char));
         expr_offset = 0;
         error_flag = 0;
         terminal_show_screen();
         terminal_input_string(buff);
         //Serial.printf("terminal_input_string %s\n", buff);
         val = parse_expression(buff, basic_get_variable_by_name, &error_flag, &expr_offset);
+        free(buff);
         index = basic_get_variable_index(cmdline_params[i]);
         if(index >= 0) {
           basic_vars[index] = val;
@@ -11575,6 +11604,7 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
     if(is_true) {
       //Serial.printf("true\n");
       // Формируем команду
+      buff = (char *)malloc(320 * sizeof(char));
       buff[0] = 0;
       for(i = 4; i < arg_count; i++) {
         // Пропускаем ключевое слово then
@@ -11586,6 +11616,7 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
       }
       // Запускаем
       basic_execute_command(buff, cont_flag, file);
+      free(buff);
     }
     else {
       //Serial.printf("false\n");
@@ -11600,6 +11631,7 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
     strcat(cmdline_params[1], ":");
     // Ищем в файле метку
     file->seek(0);
+    buff = (char *)malloc(320 * sizeof(char));
     while(file->available()) {
       strcpy(buff, file->readStringUntil('\n').c_str());
       if(strcmp(cmdline_params[1], buff) == 0) {
@@ -11607,6 +11639,7 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
         break;
       }
     }
+    free(buff);
   }
   else if(strcmp(cmdline_params[0], "gosub") == 0) {
     if(arg_count != 2) {
@@ -11625,6 +11658,7 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
     strcat(cmdline_params[1], ":");
     // Ищем в файле метку
     file->seek(0);
+    buff = (char *)malloc(320 * sizeof(char));
     while(file->available()) {
       strcpy(buff, file->readStringUntil('\n').c_str());
       if(strcmp(cmdline_params[1], buff) == 0) {
@@ -11632,6 +11666,7 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
         break;
       }
     }
+    free(buff);
   }
   // for var = a to b [step c]
   else if(strcmp(cmdline_params[0], "for") == 0) {
@@ -11672,6 +11707,8 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
     basic_vars[index] = val;
 
     // Добавляем пару технических переменных - индекс переменной, максимальное значение и шаг
+    buff = (char *)malloc(320 * sizeof(char));
+
     sprintf(buff, "%d_index", basic_stack[basic_stack_pointer - 1]);
     i = basic_get_variable_index(buff);
     basic_vars[i] = index;
@@ -11692,6 +11729,7 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
       val = parse_expression(cmdline_params[7], basic_get_variable_by_name, &error_flag, &expr_offset);
       basic_vars[i] = val;
     }
+    free(buff);
   }
   else if(strcmp(cmdline_params[0], "next") == 0) {
     if(arg_count != 1) {
@@ -11706,6 +11744,8 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
     }
 
     // Получаем переменную по которой цикл
+    buff = (char *)malloc(320 * sizeof(char));
+
     sprintf(buff, "%d_index", basic_stack[basic_stack_pointer - 1]);
     i = basic_get_variable_index(buff);
     index = basic_vars[i];
@@ -11741,6 +11781,8 @@ void basic_execute_command(char *str, char *cont_flag, fs::File *file) {
       // Новый виток цикла
       file->seek(basic_stack[basic_stack_pointer - 1]);
     }
+
+    free(buff);
   }
   else if(strcmp(cmdline_params[0], "return") == 0) {
     if(arg_count != 1) {
@@ -13429,6 +13471,7 @@ void chip8_run(char *filename) {
       file = Storage->open(filename);
       if(!file) {
         drawError("Unable to open ROM");
+        free(mem);
         return;
       }
       memset(mem, 0, 4096);
@@ -13454,6 +13497,10 @@ void chip8_run(char *filename) {
       st = 0;
       vi = 0;
       pc = 512;
+      sp = 0;
+      wait_for_vblank = 0;
+      key = -1;
+      noTone(global_beeper_pin);
 
       // Рисуем клавиатуру
       drawButtonMatrix(0, tft.height() - 200, tft.width(), 200, keyboard, 4, 4);
@@ -13759,7 +13806,7 @@ void chip8_run(char *filename) {
 
     // DXYN	draw(Vx, Vy, N)
     else if(ia == 0xD) {
-      v[15] = 0;
+      carry = 0;
       height = id ? id : 16;
       width = id ? 8 : 16;
       bytes_per_row = width / 8;
@@ -13789,7 +13836,7 @@ void chip8_run(char *filename) {
           sprite_bit = mem[(vi + y * bytes_per_row + x / 8) % 4096] & (0x80 >> (x % 8));
 
           if(memory_bit && sprite_bit) {
-            v[15] = 1;
+            carry = 1;
           }
 
           videomem[byte_offset] ^= sprite_bit ? (0x80 >> bit_offset) : 0;
@@ -13801,6 +13848,7 @@ void chip8_run(char *filename) {
       else {
         pc += 2;
       }
+      v[15] = carry;
       screen_changed = 1;
     }
 
@@ -13849,7 +13897,7 @@ void chip8_run(char *filename) {
     }
     // FX29	I = sprite_addr[Vx]
     else if(ia == 0xF && ic == 0x2 && id == 0x9) {
-      vi = 0x50 + v[ib] * 5;
+      vi = 0x50 + (v[ib] & 0x0F) * 5;
       pc += 2;
     }
     // FX33	set_BCD(Vx)
@@ -14367,6 +14415,11 @@ void totp_show(char *filename) {
   int seconds_to_update;
   int progress_len;
   char *buttons[] = {NULL};
+
+  if(!global_is_time_set) {
+    drawError("Time is not set");
+    return;
+  }
 
   if(!Storage) {
     drawError("Storage unavailable");
@@ -19303,6 +19356,8 @@ void snake(char mode, char *io_buff) {
   char restart_flag = 1;
   char bait_flag = 1;
   char buff[80];
+  int byte;
+
   char app_icon[] = {
     16, 16,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 
@@ -19473,6 +19528,15 @@ void snake(char mode, char *io_buff) {
       restart_flag = 1;
       lose_flag = 0;
     }
+
+    if(Serial.available()) {
+      byte = Serial.read();
+      if(byte == 'a' || byte == 'A') if(direction != 'r') next_direction = 'l';
+      if(byte == 'd' || byte == 'D') if(direction != 'l') next_direction = 'r';
+      if(byte == 'w' || byte == 'W') if(direction != 'd') next_direction = 'u';
+      if(byte == 's' || byte == 's') if(direction != 'u') next_direction = 'd';
+    }
+
     // Если запущено и касаний нет - обновляем
     if(touchCheckNowait() == 0) {
       continue;
@@ -19853,25 +19917,37 @@ void sokoban_play_level(char *title, char *text, int level) {
 
     sokoban_draw_field(field);
 
-    touchWaitPress();
-    // Смотрим, нет ли попадания в поле
-    // Относительные единицы!
-    touch_x = global_touch_x * 100 / tft.width();
-    touch_y = (global_touch_y - 16) * 100 / (tft.height() - 16);
-    if(touch_x > touch_y) {
-      if(touch_x > 100 - touch_y) {
-        direction = 'r';
+    direction = 0;
+    while(direction == 0) {
+      if(Serial.available()) {
+        byte = Serial.read();
+        if(byte == 'a' || byte == 'A') direction = 'l';
+        if(byte == 'd' || byte == 'D') direction = 'r';
+        if(byte == 'w' || byte == 'W') direction = 'u';
+        if(byte == 's' || byte == 's') direction = 'd';
       }
-      else {
-        direction = 'u';
-      }
-    }
-    else {
-      if(touch_y > 100 - touch_x) {
-        direction = 'd';
-      }
-      else {
-        direction = 'l';
+
+      if(touchCheckNowait() != 0) {
+        // Смотрим, нет ли попадания в поле
+        // Относительные единицы!
+        touch_x = global_touch_x * 100 / tft.width();
+        touch_y = (global_touch_y - 16) * 100 / (tft.height() - 16);
+        if(touch_x > touch_y) {
+          if(touch_x > 100 - touch_y) {
+            direction = 'r';
+          }
+          else {
+            direction = 'u';
+          }
+        }
+        else {
+          if(touch_y > 100 - touch_x) {
+            direction = 'd';
+          }
+          else {
+            direction = 'l';
+          }
+        }
       }
     }
 
@@ -24574,29 +24650,30 @@ void http_status_page() {
 }
 
 void http_favicon() {
-  const char png_contents[200] = {
-    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10,
-    0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0xF3, 0xFF, 0x61, 0x00, 0x00, 0x00,
-    0x73, 0x49, 0x44, 0x41, 0x54, 0x38, 0x4F, 0xB5, 0x90, 0x51, 0x0E, 0x80,
-    0x20, 0x0C, 0x43, 0xB7, 0x0B, 0x7A, 0x58, 0x2E, 0x38, 0x53, 0x48, 0xCD,
-    0x1C, 0x83, 0x28, 0xE2, 0xFB, 0xB1, 0x36, 0xE5, 0x45, 0x51, 0x2B, 0x62,
-    0xF2, 0x01, 0xA5, 0x40, 0x0F, 0x56, 0x22, 0x56, 0xDA, 0x3B, 0x9E, 0x80,
-    0x39, 0x6E, 0x40, 0x15, 0xF8, 0x31, 0x19, 0x09, 0xBA, 0xEE, 0x37, 0x01,
-    0x88, 0x07, 0x5F, 0x0B, 0x40, 0x76, 0xC8, 0xE7, 0xE9, 0x25, 0x32, 0x93,
-    0xB8, 0x01, 0x97, 0x60, 0x95, 0x3D, 0x82, 0xF4, 0xD3, 0x92, 0x0E, 0xC4,
-    0x5F, 0xEB, 0x2E, 0x91, 0xF9, 0x71, 0xB7, 0x4D, 0x40, 0xE2, 0xC0, 0x67,
-    0xBF, 0x03, 0x37, 0x01, 0xC7, 0x64, 0x24, 0xE8, 0xBA, 0x99, 0x80, 0xC4,
-    0x43, 0x3E, 0x57, 0x41, 0xAB, 0xD6, 0x38, 0x01, 0x20, 0xC8, 0x97, 0x11,
-    0xBC, 0xB4, 0xEF, 0xE0, 0x00, 0x00, 0x00, 0x10, 0x64, 0x65, 0x42, 0x47,
-    0x30, 0x31, 0x42, 0x33, 0x35, 0x42, 0x39, 0x33, 0x45, 0x45, 0x31, 0x31,
-    0x45, 0x32, 0x39, 0x30, 0x61, 0x32, 0x5B, 0x25, 0x00, 0x00, 0x00, 0x00,
-    0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82
+  const char png_contents[206] = {
+	0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+	0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10,
+	0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0xF3, 0xFF, 0x61, 0x00, 0x00, 0x00,
+	0x79, 0x49, 0x44, 0x41, 0x54, 0x38, 0x4F, 0xB5, 0x90, 0x41, 0x0A, 0x80,
+	0x30, 0x10, 0x03, 0x5B, 0xEF, 0x82, 0xAF, 0xF2, 0xCB, 0x82, 0xAF, 0xF2,
+	0x05, 0x56, 0xB2, 0x10, 0x59, 0x63, 0x5B, 0xB4, 0xD6, 0xB9, 0x18, 0x43,
+	0x3A, 0x68, 0xE3, 0xB8, 0xA4, 0x14, 0x3E, 0x10, 0x29, 0xD8, 0xE6, 0x9D,
+	0x5D, 0x98, 0xD6, 0xC1, 0xDE, 0xF1, 0x04, 0xCC, 0xBA, 0x01, 0x26, 0xF0,
+	0x63, 0x52, 0x12, 0x68, 0xF7, 0x9F, 0x00, 0xE8, 0xC1, 0xD7, 0x02, 0x90,
+	0x3B, 0xE4, 0x73, 0xF5, 0x12, 0x99, 0x89, 0x6E, 0xC0, 0x29, 0x68, 0xA5,
+	0x8F, 0x20, 0xF7, 0x69, 0xB9, 0x0E, 0xE8, 0xAF, 0xDD, 0x2E, 0x91, 0xF9,
+	0x69, 0xD7, 0x4F, 0x40, 0x74, 0xE0, 0xB3, 0xDF, 0x81, 0x8B, 0x80, 0x63,
+	0x52, 0x12, 0x68, 0x57, 0x15, 0x10, 0x3D, 0xE4, 0xB3, 0x09, 0xAC, 0x69,
+	0xE4, 0x00, 0xEC, 0xE5, 0xCE, 0x31, 0x50, 0x53, 0x86, 0x9C, 0x00, 0x00,
+	0x00, 0x10, 0x64, 0x65, 0x42, 0x47, 0x36, 0x34, 0x39, 0x34, 0x31, 0x31,
+	0x32, 0x30, 0x38, 0x46, 0x42, 0x30, 0x38, 0x33, 0x38, 0x36, 0xA2, 0x2F,
+	0x84, 0x04, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42,
+	0x60, 0x82
   };
 
-  httpServer->setContentLength(200);
+  httpServer->setContentLength(206);
   httpServer->send(200, "image/png", "");
-  httpServer->sendContent((const char*)png_contents, 200);
+  httpServer->sendContent((const char*)png_contents, 206);
 }
 
 void http_fs_backup_handle() {
@@ -29914,9 +29991,7 @@ void pim_app(char *title, char *path, function_conversion_pointer file_to_list_f
   int file_selected = 0;
   int i, j;
   int offset;
-  char buff[160];
-  char left[80];
-  char right[80];
+  char *buff;
   char byte;
   char update_list_flag = 1;
   char **files_list = NULL;
@@ -29947,6 +30022,7 @@ void pim_app(char *title, char *path, function_conversion_pointer file_to_list_f
   // Резервируем память, инициализируем
   files_list = (char **)malloc(PIM_FILES_COUNT_MAX * sizeof(char *));
   visible_list = (char **)malloc(PIM_FILES_COUNT_MAX * sizeof(char *));
+  buff = (char *)malloc(PATH_MAX_LEN * sizeof(char));
   for(i = 0; i < PIM_FILES_COUNT_MAX; i++) {
     files_list[i] = NULL;
     visible_list[i] = NULL;
@@ -30074,6 +30150,7 @@ void pim_app(char *title, char *path, function_conversion_pointer file_to_list_f
       }
       free(files_list);
       free(visible_list);
+      free(buff);
       touchExitActionReset();
       return;
     }
@@ -35713,6 +35790,9 @@ void tetris(char mode, char *io_buff) {
   char fill_flag = 0;
   char next = ' ';
   char buff[80];
+  enum {NONE, MOVE_LEFT, MOVE_RIGHT, ROTATE_CW, ROTATE_CCW} move;
+  int byte;
+
   char app_icon[] = {
     16, 16,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 
@@ -35940,63 +36020,82 @@ void tetris(char mode, char *io_buff) {
       tick_millis = millis();
       continue;
     }
-    //Serial.println(millis() - tick_millis);
 
-    //tetris_draw_field(field);
+    move = NONE;
+    if(Serial.available()) {
+      byte = Serial.read();
+      if(byte == 'a' || byte == 'A') move = MOVE_LEFT;
+      if(byte == 'd' || byte == 'D') move = MOVE_RIGHT;
+      if(byte == 'q' || byte == 'Q') move = ROTATE_CCW;
+      if(byte == 'w' || byte == 'W') move = ROTATE_CW;
+    }
+    if(touchCheckNowait() != 0) {
+      if(global_touch_y >= 16) {
+        // Верхняя часть экрана - перемещение
+        if(global_touch_y < tft.height() / 2) {
+          // Лево
+          if(global_touch_x < tft.width() / 2) {
+            move = MOVE_LEFT;
+          }
+          else {
+            move = MOVE_RIGHT;
+          }
+        }
+        else {
+          // Против часовой
+          if(global_touch_x < tft.width() / 2) {
+            move = ROTATE_CCW;
+          }
+          else {
+            move = ROTATE_CW;
+          }
+        }
+      }
+    }
 
-    if(touchCheckNowait() == 0) {
+    if(move == NONE) {
       continue;
     }
 
-    // Ждём нажатий
-    //touchWaitPress();
-    if(global_touch_present_flag == 1 && global_touch_y >= 16) {
-      // Верхняя часть экрана - перемещение
-      if(global_touch_y < tft.height() / 2) {
-        // Лево
-        if(global_touch_x < tft.width() / 2) {
-          tetris_place_figure(field, figure, figure_x, figure_y, 1);
-          figure_x--;
-          if(tetris_is_collision(field, figure, figure_x, figure_y)) {
-            figure_x++;
-          }
-          tetris_place_figure(field, figure, figure_x, figure_y, 0);
-        }
-        // Право
-        else {
-          tetris_place_figure(field, figure, figure_x, figure_y, 1);
+    switch(move) {
+      case MOVE_LEFT:
+        tetris_place_figure(field, figure, figure_x, figure_y, 1);
+        figure_x--;
+        if(tetris_is_collision(field, figure, figure_x, figure_y)) {
           figure_x++;
-          if(tetris_is_collision(field, figure, figure_x, figure_y)) {
-            figure_x--;
-          }
-          tetris_place_figure(field, figure, figure_x, figure_y, 0);
         }
-      }
-      // Нижняя часть экрана - повороты
-      else {
-        // Против часовой
-        if(global_touch_x < tft.width() / 2) {
-          tetris_place_figure(field, figure, figure_x, figure_y, 1);
-          tetris_rotate_figure_cw(figure);
-          if(tetris_is_collision(field, figure, figure_x, figure_y)) {
-            tetris_rotate_figure_cw(figure);
-            tetris_rotate_figure_cw(figure);
-            tetris_rotate_figure_cw(figure);
-          }
-          tetris_place_figure(field, figure, figure_x, figure_y, 0);
+        tetris_place_figure(field, figure, figure_x, figure_y, 0);
+        break;
+      case MOVE_RIGHT:
+        tetris_place_figure(field, figure, figure_x, figure_y, 1);
+        figure_x++;
+        if(tetris_is_collision(field, figure, figure_x, figure_y)) {
+          figure_x--;
         }
-        // По часовой
-        else {
-          tetris_place_figure(field, figure, figure_x, figure_y, 1);
+        tetris_place_figure(field, figure, figure_x, figure_y, 0);
+        break;
+
+      case ROTATE_CCW:
+        tetris_place_figure(field, figure, figure_x, figure_y, 1);
+        tetris_rotate_figure_cw(figure);
+        if(tetris_is_collision(field, figure, figure_x, figure_y)) {
           tetris_rotate_figure_cw(figure);
           tetris_rotate_figure_cw(figure);
           tetris_rotate_figure_cw(figure);
-          if(tetris_is_collision(field, figure, figure_x, figure_y)) {
-            tetris_rotate_figure_cw(figure);
-          }
-          tetris_place_figure(field, figure, figure_x, figure_y, 0);
         }
-      }
+        tetris_place_figure(field, figure, figure_x, figure_y, 0);
+        break;
+      
+      case ROTATE_CW:
+        tetris_place_figure(field, figure, figure_x, figure_y, 1);
+        tetris_rotate_figure_cw(figure);
+        tetris_rotate_figure_cw(figure);
+        tetris_rotate_figure_cw(figure);
+        if(tetris_is_collision(field, figure, figure_x, figure_y)) {
+          tetris_rotate_figure_cw(figure);
+        }
+        tetris_place_figure(field, figure, figure_x, figure_y, 0);
+        break;
     }
 
     tetris_draw_field(field);
@@ -39178,7 +39277,7 @@ void closeZIP(void *p) {
 }
 
 void file_unzip(char *archive_filename, char *destination) {
-  char dest_forder[160];
+  char dest_forder[PATH_MAX_LEN];
   char src_filename[256];
   char dst_filename[256];
   unz_file_info fi;
@@ -39262,7 +39361,7 @@ void file_utf8_to_cp1251(char *from_filename, char *to_filename_arg) {
   int byte_out;
   char buff[80];
   char postfix[40];
-  char to_filename[160];
+  char to_filename[PATH_MAX_LEN];
   int offset;
   fs::File file_from;
   fs::File file_to;
@@ -39354,7 +39453,7 @@ void file_utf8_to_cp1251(char *from_filename, char *to_filename_arg) {
 void file_cp1251_to_utf8(char *from_filename, char *to_filename_arg) {
   char in_buff[2];
   char out_buff[3];
-  char to_filename[160];
+  char to_filename[PATH_MAX_LEN];
   char postfix[40];
   fs::File file_from;
   fs::File file_to;
