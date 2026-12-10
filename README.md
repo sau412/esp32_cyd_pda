@@ -112,7 +112,7 @@ Check instructions at https://randomnerdtutorials.com/cheap-yellow-display-esp32
 * N back - see https://en.wikipedia.org/wiki/N-back for details
 * Mental Math - see https://en.wikipedia.org/wiki/Mental_calculation for details :)
 * 2048 - see https://en.wikipedia.org/wiki/2048_(video_game) for details
-* CHIP-8 emulator - see https://en.wikipedia.org/wiki/CHIP-8 for details
+* CHIP-8 emulator - see https://en.wikipedia.org/wiki/CHIP-8 for details, check also my games here https://github.com/sau412/chip8_software/
 * Sokoban - see https://en.wikipedia.org/wiki/Sokoban for details
 * Minesweeper - see https://en.wikipedia.org/wiki/Minesweeper_(video_game) for details
 * Chessboard - chessboard with chess figures. No rules. Checkers board, coordinate training.
