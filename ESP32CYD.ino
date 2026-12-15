@@ -300,6 +300,7 @@
   проблема с памятью в basic (слишком длинные строки вызывали падение при использовании goto),
   тетрис управление через последовательный порт, змейка управление через последовательный порт,
   сокобан управление через последовательный порт
+2026-12-15 Копирование слово в редакторе, ускорить поворот не вышло, часовой пояс в часах
 
 - новый обзор(ы)
 
@@ -309,6 +310,9 @@
 - Таймер в фоне
 - Меню файлов: смена кодировки
 
+- Шахматные фигуры попросить Gemini (фигня получилась)
+- Калькулятор с клавиатуры (не ясно как должна работать все кнопки)
+- chip-8 с клавиатуры (проблема как должна работать зажатая клавиша?)
 - Tony: морской бой
 - Tony: добавить оранжевый в рисование (как?)
 - Tony: скачивать какие-нибудь книги
@@ -28918,13 +28922,13 @@ void set_clock(char mode, char *io_buff) {
       sprintf(buff, "%d", 0);
     }
     else if(global_timezone % 3600 == 0) {
-      sprintf(buff, "%c%dh", global_timezone >= 0 ? '+' : '-', global_timezone / 3600);
+      sprintf(buff, "%c%dh", global_timezone >= 0 ? '+' : '-', abs(global_timezone) / 3600);
     }
     else if(global_timezone % 60 == 0) {
-      sprintf(buff, "%c%dh %dm", global_timezone >= 0 ? '+' : '-', global_timezone / 3600, (global_timezone / 60) % 60);
+      sprintf(buff, "%c%dh %dm", global_timezone >= 0 ? '+' : '-', abs(global_timezone) / 3600, (abs(global_timezone) / 60) % 60);
     }
     else {
-      sprintf(buff, "%c%d", global_timezone >= 0 ? '+' : '-', global_timezone);
+      sprintf(buff, "%c%d", global_timezone >= 0 ? '+' : '-', abs(global_timezone));
     }
     tft.drawCentreString(buff, 3 * tft.width() / 4, 132, FONT_BIG);
 
@@ -28986,9 +28990,11 @@ void set_clock(char mode, char *io_buff) {
     button_pressed = touchCheckMatrix(0, 128, tft.width() / 2, 32, buttons_timezone, 1, 1);
     if(button_pressed != -1) {
       if(button_pressed == 0) {
-        sprintf(buff, "%ld", global_timezone);
-        if(drawPrompt("Timezone in seconds", buff) == 0) {
-          global_timezone = strtol(buff, NULL, 10);
+        sprintf(buff, "%g", 1.0 * global_timezone / 3600.0);
+        if(drawPrompt("Timezone in hours", buff) == 0) {
+          float timezone_f;
+          timezone_f = strtod(buff, NULL);
+          global_timezone = timezone_f * 3600.0;
           save_current_timezone();
         }
         tft.fillRect(0, 16, tft.width(), tft.height() - 16, color_scheme_bg);
@@ -30680,6 +30686,7 @@ char edit_text(char *title, char *contents, long max_len) {
   char changed_since_autosave = 0;
   int menu_selected = 0;
   char *menu_items[] = {
+    "Copy word",
     "Paste",
     "Translate",
     "Exit",
@@ -30863,6 +30870,34 @@ char edit_text(char *title, char *contents, long max_len) {
     if(touchIsMenuTap()) {
       menu_selected = show_menu(0, 16, tft.width() / 2, 2 + 24 * get_list_length(menu_items), menu_items);
       if(menu_selected == 0) {
+        // Копировать слово
+        int word_offset_bytes = 0;
+        int word_len_bytes = 0;
+
+        buff[0] = 0;
+        word_offset_bytes = cursor_offset_bytes;
+        // Если сейчас курсор на пробелах, то мотаем вперёд
+        while(contents[word_offset_bytes] == ' ') word_offset_bytes++;
+        // Пока не встретится пробел, мотаем назад
+        while(word_offset_bytes) {
+          if(contents[word_offset_bytes] == ' ') {
+            word_offset_bytes++;
+            break;
+          }
+          word_offset_bytes--;
+        }
+        // Мотаем к концу слова
+        word_len_bytes = 0;
+        while(contents[word_offset_bytes + word_len_bytes] != ' ') word_len_bytes++;
+        if(word_len_bytes > 79) word_len_bytes = 79;
+        memcpy(buff, contents + word_offset_bytes, 79);
+        buff[word_len_bytes] = 0;
+        Serial.println(word_offset_bytes);
+        Serial.println(word_len_bytes);
+        Serial.println(buff);
+        clipboard_copy(buff);
+      }
+      else if(menu_selected == 1) {
         // Вставка
         if(clipboard && strlen(clipboard) > 0) {
           string_paste(contents, cursor_offset_bytes, clipboard);
@@ -30871,11 +30906,11 @@ char edit_text(char *title, char *contents, long max_len) {
           changed_since_autosave = 1;
         }
       }
-      else if(menu_selected == 1) {
+      else if(menu_selected == 2) {
         translate(APP_MODE_LAUNCH, NULL);
         drawAppTitle(title);
       }
-      else if(menu_selected == 2) {
+      else if(menu_selected == 3) {
         global_exit_flag = 0;
       }
     }
@@ -36053,10 +36088,6 @@ void tetris(char mode, char *io_buff) {
       }
     }
 
-    if(move == NONE) {
-      continue;
-    }
-
     switch(move) {
       case MOVE_LEFT:
         tetris_place_figure(field, figure, figure_x, figure_y, 1);
@@ -36098,7 +36129,7 @@ void tetris(char mode, char *io_buff) {
         break;
     }
 
-    tetris_draw_field(field);
+    if(move != NONE) tetris_draw_field(field);
 
     touchWaitReleaseOrExit();
     if(global_exit_flag) {
@@ -40479,10 +40510,10 @@ int show_system_menu() {
   else if(selected == 2) {
     if(global_rotation) global_rotation = 0;
     else global_rotation = 1;
-    tft.setRotation(global_rotation ? 0 : 2);
-
-    // А теперь нужно повернуть картинку на экране
+    // Нужно повернуть картинку на экране
     rotate_screen_image();
+    // Установить поворот
+    tft.setRotation(global_rotation ? 0 : 2);
   }
   else if(selected == 3) {
     if(global_silent_mode == 1) {
@@ -40963,6 +40994,7 @@ void save_brightness() {
 void rotate_screen_image() {
   int x, y;
   int pixel1, pixel2;
+
   for(y = 0; y < tft.height() / 2; y++) {
     for(x = 0; x < tft.width(); x++) {
       pixel1 = tft.readPixel(x, y);
