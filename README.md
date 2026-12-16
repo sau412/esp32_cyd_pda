@@ -384,6 +384,9 @@ You can modify code if you want. Bug reports and pull requests appreciated.
 # Contacts
 * My reddit account is suspended, don't write me there
 
+# Counter
+![Counter](https://arikado.xyz/counter/?site=github_cyd_pda)
+
 # Links
 * Feedback, suggestions: https://t.me/sau412 or sau@arikado.xyz
 * Web Flasher: https://sau412.github.io/esp32_cyd_pda/flash
