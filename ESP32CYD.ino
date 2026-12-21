@@ -301,6 +301,7 @@
   тетрис управление через последовательный порт, змейка управление через последовательный порт,
   сокобан управление через последовательный порт
 2026-12-15 Копирование слово в редакторе, ускорить поворот не вышло, часовой пояс в часах
+2026-12-20 Подключение к Wi-Fi с Unicode в названии
 
 - новый обзор(ы)
 
@@ -22805,7 +22806,8 @@ void wifi(char mode, char *io_buff) {
 }
 
 void wifi_select_network() {
-  char **networks;
+  char **networks_visible;
+  char **networks_names;
   int button_pressed;
   int networks_found;
   int networks_unique;
@@ -22823,9 +22825,11 @@ void wifi_select_network() {
     NULL
   };
 
-  networks = (char**)malloc(WIFI_MAX_NETWORKS * sizeof(char *));
+  networks_visible = (char**)malloc(WIFI_MAX_NETWORKS * sizeof(char *));
+  networks_names = (char**)malloc(WIFI_MAX_NETWORKS * sizeof(char *));
   for(network_index = 0; network_index < WIFI_MAX_NETWORKS; network_index++) {
-    networks[network_index] = NULL;
+    networks_visible[network_index] = NULL;
+    networks_names[network_index] = NULL;
   }
 
   clearScreen();
@@ -22842,10 +22846,14 @@ void wifi_select_network() {
       tft.setTextColor(color_scheme_fg, color_scheme_bg);
       tft.drawString("Scanning...      ", 1, 16, FONT_DEFAULT);
       for(network_index = 0; network_index < WIFI_MAX_NETWORKS; network_index++) {
-        if(networks[network_index]) {
-          free(networks[network_index]);
+        if(networks_visible[network_index]) {
+          free(networks_visible[network_index]);
         }
-        networks[network_index] = NULL;
+        if(networks_names[network_index]) {
+          free(networks_names[network_index]);
+        }
+        networks_visible[network_index] = NULL;
+        networks_names[network_index] = NULL;
       }
 
       networks_unique = 0;
@@ -22854,17 +22862,19 @@ void wifi_select_network() {
         network_listed = 0;
         // Ищем сети с таким же названием
         for(network_index = 0; network_index < networks_unique; network_index++) {
-          if(!strcmp(networks[network_index], WiFi.SSID(i).c_str())) {
+          if(!strcmp(networks_names[network_index], WiFi.SSID(i).c_str())) {
             network_listed = 1;
           }
         }
         // Если сеть ещё не фигурировала - добавялем в список
         if(network_listed == 0) {
           //Serial.println(WiFi.SSID(i).c_str());
-          networks[networks_unique] = (char *)malloc(80 * sizeof(char));
-          strcpy(networks[networks_unique], WiFi.SSID(i).c_str());
+          networks_names[networks_unique] = (char *)malloc(80 * sizeof(char));
+          networks_visible[networks_unique] = (char *)malloc(80 * sizeof(char));
+          strcpy(networks_names[networks_unique], WiFi.SSID(i).c_str());
+          sprintf(networks_visible[networks_unique], "%s\t%d%%", WiFi.SSID(i).c_str(), constrain(2 * (WiFi.RSSI(i) + 100), 0, 100));
           // Название сети может быть в utf8
-          utf8_to_cp1251(networks[networks_unique]);
+          utf8_to_cp1251(networks_visible[networks_unique]);
           networks_unique++;
         }
       }
@@ -22874,22 +22884,22 @@ void wifi_select_network() {
     tft.setTextColor(color_scheme_fg, color_scheme_bg);
     tft.drawString("Select network:", 1, 16, FONT_DEFAULT);
 
-    touchCheckList(0, 32, tft.width(), tft.height() - 72, networks, 15, &network_offset, &network_selected);
-    drawList(0, 32, tft.width(), tft.height() - 72, networks, 15, &network_offset, &network_selected);
+    touchCheckList(0, 32, tft.width(), tft.height() - 72, networks_visible, 15, &network_offset, &network_selected);
+    drawList(0, 32, tft.width(), tft.height() - 72, networks_visible, 15, &network_offset, &network_selected);
 
     drawButtonMatrix(0, 280, tft.width(), tft.height() - 280, buttons, 2, 1);
     
     touchWaitPress();
-    touchCheckList(0, 32, tft.width(), tft.height() - 32 - 40, networks, 15, &network_offset, &network_selected);
+    touchCheckList(0, 32, tft.width(), tft.height() - 32 - 40, networks_visible, 15, &network_offset, &network_selected);
 
     button_pressed = touchCheckMatrix(0, 280, tft.width(), tft.height() - 280, buttons, 2, 1);
     if(button_pressed != -1) {
       if(button_pressed == 0) {
         strcpy(password, "");
-        read_key_value_from_file("/Settings/Wifi", networks[network_selected], password);
+        read_key_value_from_file("/Settings/Wifi", networks_names[network_selected], password);
         if(drawPrompt("Enter password", password) == 0) {
           drawProcessWindow("Connecting...");
-          WiFi.begin(networks[network_selected], password);
+          WiFi.begin(networks_names[network_selected], password);
           millis_connecting_start = millis();
           do {
             touchCheckNowait();
@@ -22899,7 +22909,7 @@ void wifi_select_network() {
           
           if(wifi_status == WL_CONNECTED) {
             WiFi.setAutoReconnect(true);
-            write_key_value_to_file("/Settings/Wifi", networks[network_selected], password);
+            write_key_value_to_file("/Settings/Wifi", networks_names[network_selected], password);
             //drawInfo("Connected");
             return;
           }
@@ -22930,6 +22940,18 @@ void wifi_select_network() {
 
     touchWaitReleaseOrExit();
     if(global_exit_flag) {
+      for(network_index = 0; network_index < WIFI_MAX_NETWORKS; network_index++) {
+        if(networks_visible[network_index]) {
+          free(networks_visible[network_index]);
+        }
+        if(networks_names[network_index]) {
+          free(networks_names[network_index]);
+        }
+        networks_visible[network_index] = NULL;
+        networks_names[network_index] = NULL;
+      }
+      free(networks_visible);
+      free(networks_names);
       // Флаг не сбрасываем, так как не основное приложение
       drawAppTitle("Exit");
       touchWaitRelease();
