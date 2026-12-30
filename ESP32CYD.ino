@@ -302,6 +302,7 @@
   сокобан управление через последовательный порт
 2026-12-15 Копирование слово в редакторе, ускорить поворот не вышло, часовой пояс в часах
 2026-12-20 Подключение к Wi-Fi с Unicode в названии
+2026-12-30 Отображение Wi-Fi с Unicode в названии после соединения, баг urlencode
 
 - новый обзор(ы)
 
@@ -310,6 +311,8 @@
 - Поиск файлов по содержимому в файлах
 - Таймер в фоне
 - Меню файлов: смена кодировки
+- Терминал функция urlencode
+- Терминал поток вывода
 
 - Шахматные фигуры попросить Gemini (фигня получилась)
 - Калькулятор с клавиатуры (не ясно как должна работать все кнопки)
@@ -7612,6 +7615,7 @@ void terminal_autocomplete_string(char *str, int *cursor_pos) {
     if(current_dir && current_dir.isDirectory()) {
       while(file = current_dir.openNextFile()) {
         if(memcmp(word_start, file.name(), word_len) == 0) {
+          //Serial.printf("Autocomplete match %s %s\n", word_start, file.name());
           strcpy(buff, file.name());
           best_match = buff;
           variants_count++;
@@ -22967,6 +22971,7 @@ void wifi_network_info() {
   int button_pressed;
   int prev_update_millis = 0;
   char buff[80];
+  char buff2[80];
   char ip_to_ping[80];
   IPAddress ip;
 
@@ -22981,7 +22986,9 @@ void wifi_network_info() {
     if(millis() - prev_update_millis > 1000) {
       tft.setTextColor(color_scheme_fg, color_scheme_bg);
       screen_offset = 20;
-      sprintf(buff, "SSID: %s  ", WiFi.SSID().c_str());
+      strcpy(buff2, WiFi.SSID().c_str());
+      utf8_to_cp1251(buff2);
+      sprintf(buff, "SSID: %s  ", buff2);
       tft.drawString(buff, 8, screen_offset, FONT_DEFAULT);
       screen_offset += 16;
       sprintf(buff, "BSSID: %02x:%02x:%02x:%02x:%02x:%02x  ", WiFi.BSSID()[0], WiFi.BSSID()[1], WiFi.BSSID()[2], WiFi.BSSID()[3], WiFi.BSSID()[4], WiFi.BSSID()[5]);
@@ -24321,16 +24328,11 @@ void chat(char mode, char *io_buff) {
 
 int chat_send_message(char *nickname, char *message, char *response) {
   char *query;
-  char buff[10];
   int i;
   int httpResponseCode;
   query = (char *)malloc(1000 * sizeof(char));
   sprintf(query, "https://arikado.xyz/cyd/chat_post.php?nickname=%s&message=", nickname);
-  // URLencode message
-  for(i = 0; i < strlen(message); i++) {
-    sprintf(buff, "%%%02X", message[i]);
-    strcat(query, buff);
-  }
+  strcat_urlencode(query, message);
   Serial.println(query);
   httpResponseCode = get_file_https(query, response, 80);
   free(query);
@@ -24505,16 +24507,11 @@ void chat_ai(char mode, char *io_buff) {
 
 int chat_ai_send_message(char *ai_token, char *message, char *response) {
   char *query;
-  char buff[10];
   int i;
   int httpResponseCode;
   query = (char *)malloc(1000 * sizeof(char));
   sprintf(query, "https://arikado.xyz/cyd/chat_ai.php?token=%s&message=", ai_token);
-  // URLencode message
-  for(i = 0; i < strlen(message); i++) {
-    sprintf(buff, "%%%02X", message[i]);
-    strcat(query, buff);
-  }
+  strcat_urlencode(query, message);
   Serial.println(query);
   httpResponseCode = get_file_https(query, response, 80);
   free(query);
@@ -38159,6 +38156,51 @@ IPAddress long2ip(uint32_t n) {
     (n >> 8)  & 0xFF,
     n & 0xFF
   );
+}
+
+// URLencode для строки
+char * urlencode(char *str_in, char *str_out) {
+  int read;
+  char buff[10];
+  str_out[0] = 0;
+  for(read = 0; read < strlen(str_in); read++) {
+    // A-Z, a-z, '.', '_', '-' можно не кодировать
+    if((str_in[read] >= 'A' && str_in[read] <= 'Z')
+      ||
+      (str_in[read] >= 'a' && str_in[read] <= 'z')
+      ||
+      (str_in[read] == '.' || str_in[read] == '-' || str_in[read] == '_')
+    ) {
+      strcat_char(str_out, str_in[read]);
+    }
+    else {
+      sprintf(buff, "%%%X", str_in[read]);
+      strcat(str_out, buff);
+    }
+  }
+  return str_out;
+}
+
+// strcat urlencode для строки
+// Порядок аргументов как у strcat
+void strcat_urlencode(char *str_out, char *str_in) {
+  int read;
+  char buff[10];
+  for(read = 0; read < strlen(str_in); read++) {
+    // A-Z, a-z, '.', '_', '-' можно не кодировать
+    if((str_in[read] >= 'A' && str_in[read] <= 'Z')
+      ||
+      (str_in[read] >= 'a' && str_in[read] <= 'z')
+      ||
+      (str_in[read] == '.' || str_in[read] == '-' || str_in[read] == '_')
+    ) {
+      strcat_char(str_out, str_in[read]);
+    }
+    else {
+      sprintf(buff, "%%%X", str_in[read]);
+      strcat(str_out, buff);
+    }
+  }
 }
 
 // ====================================================
